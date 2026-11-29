@@ -1,6 +1,29 @@
 /* 動畫：時間與曲線（全 App 統一，要調整改這裡） */
 :root{--dur:.42s;--dur-s:.28s;--dur-l:.55s;--dur-out:.18s;--delay-in:.08s;--ease:cubic-bezier(.25,.8,.25,1);--ease-io:cubic-bezier(.45,0,.25,1);--ease-out:var(--ease);
   --mv:1}   /* --mv：位移／縮放的倍數；「減少動態效果」時為 0 → 所有轉場變成純淡入淡出 */
+
+/* ==== Liquid Glass 玻璃材質（全 App 共用；要調整改這些變數） ==== */
+:root{
+  --glass-bg:rgba(40,40,44,.42);
+  --glass-grad:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.02));
+  --glass-blur:blur(24px) saturate(180%);
+  --glass-blur-l:blur(30px) saturate(180%);                    /* 提示視窗、選單 */
+  --glass-border:1px solid rgba(255,255,255,.12);
+  --glass-hi:inset 0 1px 0 rgba(255,255,255,.18);              /* 內側上緣亮線 */
+  --glass-shadow:0 8px 24px rgba(0,0,0,.35);                   /* 外側柔和陰影 */
+  --card-bg:rgba(255,255,255,.06);--card-blur:blur(20px) saturate(160%);   /* 卡片用比較淡的玻璃 */
+  --hair:rgba(255,255,255,.08);                                /* 卡片、標題列的分隔細線 */
+  --sticky-bg:rgba(22,22,26,.94);--sticky-bg2:rgba(30,30,35,.94);--sticky-bg3:rgba(14,14,17,.94);   /* 表格固定欄：近不透明，避免橫捲時字疊在一起 */
+  --mask-blur:blur(6px);
+}
+.glass{background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);box-shadow:var(--glass-hi),var(--glass-shadow)}
+/* 不支援 backdrop-filter、或開了「減少透明度」：退回不透明，不能變成看不清楚的半透明 */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--glass-bg:#1c1c1e;--glass-grad:none;--card-bg:#1c1c1e;--sticky-bg:#141416;--sticky-bg2:#1c1c1e;--sticky-bg3:#0c0c0e}
+}
+@media (prefers-reduced-transparency:reduce){
+  :root{--glass-bg:#1c1c1e;--glass-grad:none;--glass-blur:none;--glass-blur-l:none;--card-bg:#1c1c1e;--card-blur:none;--mask-blur:none;--sticky-bg:#141416;--sticky-bg2:#1c1c1e;--sticky-bg3:#0c0c0e}
+}
 /*
 VOICE: 每日家計簿 iOS（Black 主題）的忠實複製
 IDEA: iPhone 原生 App；純黑底、深灰列、浮動膠囊按鈕與分頁
@@ -482,3 +505,62 @@ html.vtl::view-transition-new(root){animation-duration:var(--dur-l)}
   .li .chev,.tbl.sum .ar2{transition:none!important}
 }
 .mseg{margin:4px 16px 12px}
+
+/* ==== Liquid Glass：各元件 ==== */
+:root{--bg:#06070b;--line:var(--hair)}
+/* 背景：深色底＋三個很淡的大光暈，固定不隨捲動（iOS 不支援 background-attachment:fixed，用 position:fixed 的偽元素） */
+:root{--bg-glow:radial-gradient(60% 45% at 8% 6%,rgba(10,132,255,.18),transparent 70%),radial-gradient(50% 45% at 100% 45%,rgba(48,209,88,.10),transparent 70%),radial-gradient(70% 45% at 50% 105%,rgba(191,90,242,.12),transparent 70%)}
+html{background:var(--bg)}body{background:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--bg-glow);view-transition-name:bgglow}
+::view-transition-group(bgglow),::view-transition-old(bgglow),::view-transition-new(bgglow){animation:none}::view-transition-old(bgglow){opacity:0}
+.page{background:var(--bg-glow),var(--bg)}   /* 明細頁自己的背景（不隨內容捲動） */
+/* 1. 底部分頁：浮起來的玻璃膠囊；目前分頁底下一塊更亮的玻璃（.tabi）用 transform 滑過去 */
+#tabs{left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 8px);width:auto;max-width:528px;margin:0 auto;transform:none;border-radius:28px;padding:4px;display:flex;justify-content:space-between;
+  background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);box-shadow:var(--glass-hi),var(--glass-shadow)}
+#tabs button{position:relative;z-index:1;max-width:none;height:52px;border-radius:24px;color:#aeaeb2;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+#tabs button.on{background:none;color:#fff}
+.tabi{position:absolute;left:0;top:4px;bottom:4px;border-radius:24px;background:rgba(255,255,255,.12);box-shadow:var(--glass-hi);transform-origin:0 50%;transition:transform var(--dur) var(--ease);pointer-events:none}
+#app{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}   /* 最後一筆不被浮起來的分頁擋住 */
+/* 標題列：sticky 玻璃，沒有邊框陰影，只在下緣一條細線；往下捲時內容從後面模糊透出來 */
+.top{background:var(--glass-grad),rgba(10,11,16,.42);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 -1px 0 var(--hair);text-shadow:0 1px 2px rgba(0,0,0,.4)}
+/* 2. 分段按鈕（膠囊玻璃）＋選中底塊（更亮的玻璃）；圓形按鈕、年份 ‹ › */
+.segc,.cap.seg{border-radius:999px;padding:3px;background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);box-shadow:var(--glass-hi),var(--glass-shadow)}
+.segc button,.cap.seg>button{border-radius:999px}
+.segi,.cap.seg .segi{top:3px;bottom:3px;border-radius:999px;background:rgba(255,255,255,.16);box-shadow:var(--glass-hi)}
+.cb{background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);box-shadow:var(--glass-hi),var(--glass-shadow)}
+.cb:not(:disabled):active{transform:scale(calc(1 - .06 * var(--mv)));filter:brightness(1.2)}
+.pnav .ar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#d1d1d6;background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);box-shadow:var(--glass-hi)}
+.pnav .ar[disabled]{opacity:.3}
+/* 3. 提示視窗、選單、toast：玻璃（blur 加大）；遮罩 .35 黑＋後面模糊 */
+.alert,.pop{background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur-l);backdrop-filter:var(--glass-blur-l);border:var(--glass-border);box-shadow:var(--glass-hi),var(--glass-shadow)}
+.alert{border-radius:20px}.alert .ab2,.alert .ab2 button+button{border-color:var(--hair)}.alert .am{color:#e5e5ea}
+.mask.dim{background:rgba(0,0,0,.35);-webkit-backdrop-filter:var(--mask-blur);backdrop-filter:var(--mask-blur)}
+.toast{background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);box-shadow:var(--glass-hi),var(--glass-shadow);color:#fff;border-radius:999px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+/* 新增畫面、編輯表單（modal）：上方圓角 20px 的玻璃面板＋拖曳把手 */
+.page.modal{top:calc(env(safe-area-inset-top) + 10px);border-radius:20px 20px 0 0;background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);border-bottom:0;box-shadow:var(--glass-hi),0 -8px 24px rgba(0,0,0,.35)}
+.page.modal::before{content:"";position:sticky;top:6px;z-index:6;display:block;width:36px;height:5px;border-radius:3px;background:rgba(255,255,255,.35);margin:6px auto -11px}
+.page.modal>.in{padding-top:6px}
+.page.modal .top{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+.pmask{background:rgba(0,0,0,.35);-webkit-backdrop-filter:var(--mask-blur);backdrop-filter:var(--mask-blur)}
+/* 4. 卡片：淡的玻璃（blur 只套在外層容器，清單每一列不各自 blur） */
+.card,.lst{background:var(--glass-grad),var(--card-bg);-webkit-backdrop-filter:var(--card-blur);backdrop-filter:var(--card-blur);border:1px solid var(--hair);border-radius:20px;box-shadow:var(--glass-hi)}
+.li{border-top-color:var(--hair)}.li:active{background:rgba(255,255,255,.06)}
+.h2r{border-top-color:var(--hair)}.h2r>:nth-child(even){border-left-color:var(--hair)}
+/* 其他區塊：只用半透明，不 blur（收支長列表捲動不掉格） */
+.list,.sl{background:rgba(255,255,255,.05)}
+.fc,.g4>div,.g3>div{background:var(--card-bg);box-shadow:var(--glass-hi)}
+.mx{background:rgba(0,0,0,.18)}
+.tbl tbody tr:nth-child(odd){background:rgba(255,255,255,.03)}
+/* 表格固定第一欄：跟著改成玻璃色（近不透明，橫捲時後面的字不會疊上來），不出現一塊黑底 */
+.tbl.mt th{background:var(--sticky-bg)}
+.tbl.mt td{border-top-color:var(--hair)}.tbl.mt tbody tr:nth-child(odd){background:rgba(255,255,255,.03)}
+.tbl.mt tfoot td{background:var(--sticky-bg2)}
+.dt th:first-child,.dt td:first-child{background:var(--sticky-bg)}
+.dt tbody tr:nth-child(odd) td:first-child{background:var(--sticky-bg2)}.dt tfoot td:first-child{background:var(--sticky-bg2)}
+.tbl.sum tbody td,.tbl.sum tbody td.st{background:rgba(255,255,255,.05)}
+.tbl.sum tbody tr td.st{background:var(--sticky-bg2)}
+.tbl.sum tbody tr.cr td{background:rgba(0,0,0,.22)}.tbl.sum tbody tr.cr td.st{background:var(--sticky-bg3)}
+.tbl.sum .st,.tbl.sum tfoot .st,.tbl.sum thead .st{background:var(--sticky-bg)}
+.pie .slice{stroke:rgba(20,20,24,.9)}
+.pprog[hidden]{display:none}   /* 有 display:flex 的元素，hidden 時也要藏起來（玻璃底色會讓空殼看得到） */
+html[data-vt] #app>.mseg{-webkit-backdrop-filter:none;backdrop-filter:none}   /* View Transitions 擷取時 blur 會把背景光暈烤進圖裡，跟固定的光暈疊兩次 → 轉場時主分段按鈕不 blur（它後面只有背景，看不出差別） */

@@ -80,7 +80,7 @@ W.segFx = root => root.querySelectorAll('.segc, .cap.seg').forEach(c => {
   if (prev && prev.v !== v && !W.reduced()) {
     ind.style.transition = 'none'; ind.style.transform = `translateX(${prev.x}px) scaleX(${prev.w / w})`; void ind.offsetWidth;
     ind.style.transition = ''; ind.style.transform = `translateX(${x}px)`;
-  } else ind.style.transform = `translateX(${x}px)`;
+  } else { ind.style.transition = 'none'; ind.style.transform = `translateX(${x}px)`; void ind.offsetWidth; ind.style.transition = ''; }   // 沒換選項（或第一次畫）：直接放好，不從 0 滑過來
 });
 // 圖表進場動畫要不要播：key 帶分頁前綴（'pay:bar'、'sum:bar'、'rec:pie'）
 //  播：進入分頁（W.setTab 清掉該頁簽章）、進入 App（start 清掉全部）、經過 W.transition 且資料真的變了（換年月、種類、篩選）

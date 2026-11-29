@@ -5,11 +5,20 @@ const {S, esc} = W;
 W.render = () => {
   if (!S.meta) return;
   W.$$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === W.U.tab));
+  tabFx();
   const y = window.scrollY;
   ({pay: W.renderSalary, rec: W.renderRecords, sum: W.renderSummary, data: W.renderData})[W.U.tab]();
   window.scrollTo(0, y);
   fx(W.$('#app'));
 };
+/* 底部分頁：目前分頁底下那塊亮玻璃（.tabi）用 transform 滑到新位置；第一次直接放好 */
+function tabFx() {
+  const tabs = W.$('#tabs'), on = tabs && tabs.querySelector('button.on'); if (!on || tabs.hidden) return;
+  let i = tabs.querySelector('.tabi'); const first = !i;
+  if (first) { i = document.createElement('span'); i.className = 'tabi'; i.setAttribute('aria-hidden', 'true'); tabs.prepend(i); i.style.transition = 'none'; }
+  i.style.width = on.offsetWidth + 'px'; i.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (first) { void i.offsetWidth; i.style.transition = ''; }
+}
 /* 重畫之後：分段按鈕底塊滑到新位置、大數字從舊值跑到新值（換畫面的轉場由 W.transition 負責；單純重畫不播） */
 function fx(app) { W.segFx(app); W.countAll(app); }
 W.setTab = t => W.transition(() => { W.resetFx(t); W.U.tab = t; W.render(); }, 'up', {top: true});   // 進入分頁：圖表、大數字重播
