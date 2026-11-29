@@ -66,11 +66,11 @@ W.renderRecords = () => {
   const P = kind == null ? null : pieData(V, kind, R.cur);
   if (R.sel && !(P && P.sl.some(x => x.g === R.sel))) R.sel = null;
   let h = `<div class="top"><span class="sp"></span><button class="cb" data-s aria-label="搜尋">${I.search}</button><span class="t">收支紀錄</span></div>
+    <div class="segc kseg mseg" role="tablist" aria-label="收支">${[['all', '全部'], ['0', '支出'], ['1', '收入']].map(([k, t]) => `<button role="tab" data-kind="${k}" class="${String(R.kind) === k ? 'on' : ''}" aria-selected="${String(R.kind) === k}">${t}</button>`).join('')}</div>
     <div class="pnav"><button class="ar" data-m="-1" aria-label="上個月">‹</button><button class="lb" data-today>${R.mk.slice(0, 4)}年${+R.mk.slice(4)}月</button><button class="ar" data-m="1" aria-label="下個月">›</button></div>
     <div class="sub" style="text-align:center;font-size:12px;margin:-6px 0 8px">${W.md(a)}〜${W.md(b)}・${L.length} 筆</div>
-    ${curs.length > 1 ? `<div style="display:flex;justify-content:center;padding-bottom:10px">${W.seg('cur', curs, R.cur)}</div>` : ''}${totHtml(tot, R.cur)}
-    <div class="segc kseg" role="tablist" aria-label="收支">${[['all', '全部'], ['0', '支出'], ['1', '收入']].map(([k, t]) => `<button role="tab" data-kind="${k}" class="${String(R.kind) === k ? 'on' : ''}" aria-selected="${String(R.kind) === k}">${t}</button>`).join('')}</div>`;
-  if (P) h += `<div class="card piec"><div class="piew">${pieSvg(P, R.cur, W.changed('pie', JSON.stringify([R.mk, R.kind, R.cur, P.sl.map(x => [x.g, x.v])])))}</div><div class="plg" role="list">${P.sl.map(x => `<button class="pli" role="listitem" data-pk="${esc(x.g)}" aria-pressed="false"><i style="background:${x.c}"></i><span class="pn">${esc(x.g)}</span><span class="pv num">${W.amt(x.v, R.cur)}</span><span class="pp num">${pct(x.v, P.total)}</span></button>`).join('')}</div></div>`;
+    ${curs.length > 1 ? `<div style="display:flex;justify-content:center;padding-bottom:10px">${W.seg('cur', curs, R.cur)}</div>` : ''}${totHtml(tot, R.cur)}`;
+  if (P) h += `<div class="card piec"><div class="piew">${pieSvg(P, R.cur, W.changed('rec:pie', JSON.stringify([R.mk, R.kind, R.cur, P.sl.map(x => [x.g, x.v])])))}</div><div class="plg" role="list">${P.sl.map(x => `<button class="pli" role="listitem" data-pk="${esc(x.g)}" aria-pressed="false"><i style="background:${x.c}"></i><span class="pn">${esc(x.g)}</span><span class="pv num">${W.amt(x.v, R.cur)}</span><span class="pp num">${pct(x.v, P.total)}</span></button>`).join('')}</div></div>`;
   h += '<div id="reclist"></div>';
   const app = W.$('#app'); app.innerHTML = h;
   const drawList = () => {
@@ -126,8 +126,9 @@ W.renderSummary = () => {
   const total = L.reduce((s, r) => s + r.a, 0); const nonEmpty = ks.filter(k => colTot(k)).length || 1;
   const yi = years.indexOf(R.sy); const f = v => v ? W.amt(v, R.scur) : '';
   let h = `<div class="top"><span class="t">每月彙總</span></div>
+    <div class="segc kseg mseg" role="tablist" aria-label="支出／收入">${[[0, '支出'], [1, '收入']].map(([k, t]) => `<button role="tab" data-kind="${k}" class="${R.skind === k ? 'on' : ''}" aria-selected="${R.skind === k}">${t}</button>`).join('')}</div>
     <div class="pnav"><button class="ar" data-y="${years[yi - 1] || ''}" ${yi > 0 ? '' : 'disabled'} aria-label="前一年">‹</button><span class="lb">${R.sy} 年</span><button class="ar" data-y="${years[yi + 1] || ''}" ${yi >= 0 && yi < years.length - 1 ? '' : 'disabled'} aria-label="後一年">›</button></div>
-    <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding-bottom:10px">${W.seg('kind', [[0, '支出'], [1, '收入']], R.skind)}${curs.length > 1 ? W.seg('scur', curs, R.scur) : ''}</div>
+    ${curs.length > 1 ? `<div style="display:flex;justify-content:center;padding-bottom:10px">${W.seg('scur', curs, R.scur)}</div>` : ''}
     <div class="g3"><div><small>全年${R.skind ? '收入' : '支出'}</small><b class="${R.skind ? 'green' : 'red'}" data-count="sum-total" data-val="${total}" data-cur="${R.scur}">${W.amt(total, R.scur)}</b></div><div><small>月平均（${nonEmpty} 個月）</small><b>${W.amt(total / nonEmpty, R.scur)}</b></div><div><small>筆數</small><b>${L.length}</b></div></div>
     <div class="card"><div class="fig" id="sumFig" style="height:200px"></div></div>
     <div class="note snote"><span>${S.meta.settings.monthStart === 1 ? '月份＝日曆月' : `月份＝每月 ${S.meta.settings.monthStart} 日到下個月 ${S.meta.settings.monthStart - 1} 日`}。點金額可以看明細。</span>${groups.some(G => G.par) ? `<button class="lk" data-sall></button>` : ''}</div>

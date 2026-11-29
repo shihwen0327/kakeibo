@@ -12,7 +12,7 @@ W.render = () => {
 };
 /* 重畫之後：分段按鈕底塊滑到新位置、大數字從舊值跑到新值（換畫面的轉場由 W.transition 負責；單純重畫不播） */
 function fx(app) { W.segFx(app); W.countAll(app); }
-W.setTab = t => W.transition(() => { W.U.tab = t; W.render(); }, 'up', {top: true});
+W.setTab = t => W.transition(() => { W.resetFx(t); W.U.tab = t; W.render(); }, 'up', {top: true});   // 進入分頁：圖表、大數字重播
 // iOS Safari 要有 touchstart 監聽 :active 才會生效（按壓回饋）
 document.addEventListener('touchstart', () => {}, {passive: true});
 W.$$('#tabs button').forEach(b => b.onclick = () => W.setTab(b.dataset.tab));
@@ -58,7 +58,7 @@ async function welcome() {
   const cn = W.$('#cn'); if (cn) cn.onclick = () => W.openConnect(true);
   W.$('#emp').onclick = () => run(() => W.importBackup({app: 'wen-kakeibo', slips: [], recs: []}, prog));
 }
-function start() { W.transition(() => { W.$('#tabs').hidden = false; W.render(); }, 'fade', {long: true}); }   // 從歡迎畫面／載入完成進入 App
+function start() { W.transition(() => { W.resetFx(); W.$('#tabs').hidden = false; W.render(); }, 'fade', {long: true}); }   // 從歡迎畫面／載入完成進入 App
 async function boot2() {
   let d = null;
   try { d = await W.Store.be.load(); }

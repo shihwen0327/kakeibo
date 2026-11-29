@@ -29,9 +29,9 @@ W.renderSalary = () => {
   const yi = years.indexOf(U.year);
   const cos = []; for (const p of L.slice().reverse()) if (!cos.includes(p.company)) cos.push(p.company);
   let h = `<div class="top"><span class="sp"></span><button class="cb" data-add aria-label="新增">${I.plus}</button><span class="t">薪資</span></div>`;
-  if (S.offline) h += `<div class="banner">${esc(S.offline)}</div>`;
+  h += `<div class="segc mseg" role="tablist">${[['ov', '總覽'], ['ls', '明細'], ['tx', '稅金']].map(([k, t]) => `<button role="tab" data-sub="${k}" class="${U.sub === k ? 'on' : ''}" aria-selected="${U.sub === k}">${t}</button>`).join('')}</div>`;
+  if (S.offline) h += `<div class="banner">${esc(S.offline)}</div>`;   // 提示列放在主分段按鈕下面：各頁的主分段按鈕位置一致
   if (U.sub !== 'ls') h += `<div class="pnav"><button class="ar" data-y="${years[yi - 1] || ''}" ${yi > 0 ? '' : 'disabled'} aria-label="前一年">‹</button><span class="lb nolb">${U.year} 年<small>（${W.reiwa(+U.year)}）</small></span><button class="ar" data-y="${years[yi + 1] || ''}" ${yi >= 0 && yi < years.length - 1 ? '' : 'disabled'} aria-label="後一年">›</button></div>`;
-  h += `<div class="segc" role="tablist">${[['ov', '總覽'], ['ls', '明細'], ['tx', '稅金']].map(([k, t]) => `<button role="tab" data-sub="${k}" class="${U.sub === k ? 'on' : ''}" aria-selected="${U.sub === k}">${t}</button>`).join('')}</div>`;
 
   if (U.sub === 'ov') {
     const X = [...L, ...Object.values(S.ps).filter(p => isSelf(p) && p.payDate.startsWith(U.year))];
@@ -208,10 +208,10 @@ function selfForm(src, kind, opts = {}) {
       <div class="sec">備註</div><div class="fc memo"><textarea id="jn" rows="2" placeholder="${SELF_PH[kind]}">${esc(p.note || '')}</textarea></div>${src ? '<div class="bb"><button class="pb" data-del style="color:var(--red)">刪除</button></div>' : ''}`;
     const g = q => pg.in.querySelector(q);
     g('[data-x]').onclick = () => pg.close();
-    if (g('[data-del]')) g('[data-del]').onclick = () => W.confirm(`刪除這筆${kind}紀錄？`, '', '刪除', () => { W.delSlip(p.id); pg.close(); W.transition(() => W.render(), 'fade'); });
+    if (g('[data-del]')) g('[data-del]').onclick = () => W.confirm(`刪除這筆${kind}紀錄？`, '', '刪除', () => { W.delSlip(p.id); pg.close(); W.transition(() => W.render(), 'fade', {quiet: true}); });
     g('[data-ok]').onclick = () => { p.payDate = g('#jd').value; p.amount = +String(g('#ja').value).replace(/[^\d]/g, '') || 0; const f = rt ? g('#jf').value.trim() : ''; if (rt) p.fiscal = f; p.note = g('#jn').value.trim();
       if (!p.payDate) return W.toast('請填繳納日'); if (!p.amount) return W.toast('請填金額'); if (f && !/^\d{4}$/.test(f)) return W.toast('年度請填西元年，例如 2026');
-      W.putSlip(p); pg.close(); W.transition(() => W.render(), 'fade'); W.toast('已儲存'); };
+      W.putSlip(p); pg.close(); W.transition(() => W.render(), 'fade', {quiet: true}); W.toast('已儲存'); };
     opts.bind?.(pg);
   };
 }
@@ -231,7 +231,7 @@ function openSlip(id) {
     }
     pg.in.querySelector('[data-back]').onclick = () => pg.close();
     pg.in.querySelector('[data-ed]').onclick = () => p.kind === '源泉徴収票' ? editGensen(p) : editSlip(p);
-    pg.in.querySelector('[data-del]').onclick = () => W.confirm('刪除這份紀錄？', '刪除後無法復原（原始 PDF 檔案會保留）。', '刪除', () => { W.delSlip(id); pg.close(); W.transition(() => W.render(), 'fade'); });
+    pg.in.querySelector('[data-del]').onclick = () => W.confirm('刪除這份紀錄？', '刪除後無法復原（原始 PDF 檔案會保留）。', '刪除', () => { W.delSlip(id); pg.close(); W.transition(() => W.render(), 'fade', {quiet: true}); });
   });
 }
 
@@ -279,7 +279,7 @@ function slipForm(src, opts = {}) {
     pg.in.querySelectorAll('[data-addrow]').forEach(b => b.onclick = () => { collect(); p[b.dataset.addrow] = {...p[b.dataset.addrow], ['']: ''}; pg.refresh(); });
     g('[data-ok]').onclick = () => { collect(); if (!/^\d{4}-\d{2}-\d{2}$/.test(p.payDate)) return W.toast('請填支払日');
       if (!p.workMonth && p.kind === '給与') return W.toast('請填勤務月');
-      const save = () => { if (src && src.id !== p.id && S.ps[src.id]) W.delSlip(src.id); attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); W.transition(() => { U.year = p.payDate.slice(0, 4); U.lyear = wm(p).slice(0, 4); W.render(); }, 'fade'); W.refreshAll(); W.toast('已儲存'); };
+      const save = () => { if (src && src.id !== p.id && S.ps[src.id]) W.delSlip(src.id); attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); W.transition(() => { U.year = p.payDate.slice(0, 4); U.lyear = wm(p).slice(0, 4); W.render(); }, 'fade', {quiet: true}); W.refreshAll(); W.toast('已儲存'); };
       const fresh = !src || opts.fresh;
       if (fresh && S.ps[p.id]) { const o = S.ps[p.id]; return W.alert('已經有這個月的薪資單', `${o.payDate} 支払 ${o.company}，實領 ${yen(o.net)}。要用這份取代嗎？`, [{t: '取消'}, {t: '取代', s: 'd', f: save}]); }
       const dup = W.slips().find(x => x.id !== p.id && x.payDate === p.payDate && x.kind === p.kind && x.company === p.company);
@@ -305,7 +305,7 @@ function gensenForm(src, opts = {}) {
     pg.in.querySelectorAll('[data-addrow]').forEach(b => b.onclick = () => { p.fields = {...readKv(pg.in, 'fields'), ['']: ''}; pg.refresh(); });
     g('[data-ok]').onclick = () => { p.year = g('#gy').value.trim(); p.company = g('#gc').value.trim(); p.note = g('#gn').value.trim(); p.fields = Object.fromEntries(Object.entries(readKv(pg.in, 'fields')).filter(([, v]) => v !== 0 || true)); p.gross = p.fields['支払金額'] || 0;
       if (!/^\d{4}$/.test(p.year)) return W.toast('請填年分（西元，例如 2026）');
-      const save = () => { attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); W.transition(() => { U.year = p.year; W.render(); }, 'fade'); W.refreshAll(); W.toast('已儲存'); };
+      const save = () => { attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); W.transition(() => { U.year = p.year; W.render(); }, 'fade', {quiet: true}); W.refreshAll(); W.toast('已儲存'); };
       // 同年分、同公司、支払金額相同的票已經存在 → 問要不要取代（避免重複計算）
       const dup = W.gensen().find(x => x.id !== p.id && String(x.year) === String(p.year) && W.sameCo(x.company, p.company) && +((x.fields || {})['支払金額']) === +(p.fields['支払金額'] || 0));
       if (dup) return W.alert('已經有這張源泉徴収票，要取代嗎？', `${dup.year} 年 ${dup.company}，支払金額 ${yen(+dup.fields['支払金額'] || 0)}。`, [{t: '取消'}, {t: '取代', s: 'd', f: () => { W.delSlip(dup.id); save(); }}]);

@@ -28,18 +28,21 @@ W.countUp = (el, to, fmt = v => Math.round(v).toLocaleString('ja-JP')) => {
   el._raf = requestAnimationFrame(step);
 };
 // 畫面重畫後，data-count 的大數字從上次的值跑到新值（同一個 key、值沒變就不重播）
+// 規則同圖表：進入分頁（W.setTab）、進入 App 時從 0 重跑；換年月、篩選等（經過 W.transition）從舊值跑；同頁背景重畫直接顯示
 const cntPrev = {};
-W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { const k = el.dataset.count, to = +el.dataset.val, cur = el.dataset.cur || 'JPY';
-  el._v = k in cntPrev ? cntPrev[k] : 0; cntPrev[k] = to; W.countUp(el, to, v => W.amt(v, cur)); });
+W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { const k = ((W.U && W.U.tab) || '') + ':' + el.dataset.count, to = +el.dataset.val, cur = el.dataset.cur || 'JPY';
+  const had = k in cntPrev; el._v = had ? (animOn ? cntPrev[k] : to) : 0; cntPrev[k] = to; W.countUp(el, to, v => W.amt(v, cur)); });
 /* ---- 換畫面轉場：所有會換掉整塊內容的地方都經過 W.transition(update, dir) ----
  * dir：'fade'（只淡入淡出）、'left'（新內容從右邊來）、'right'（從左邊來）、'up'（從下方飄上來）
  * opts.top：順便捲回頂端（在舊內容還蓋著時跳，看不到畫面跳）；opts.long：用 --dur-l（大轉場）
  * 有 View Transitions API 就用它（只動主畫面，底部分頁不動）；沒有就把舊內容複製一份疊在上面淡出，新內容在底下淡入，中間不會空白。
  * 連點時新的直接接手（View Transitions 會跳過舊的；備用做法直接拿掉舊的那份），不排隊。 */
 let vtCur = null, ghost = null;
+// 固定不動的部分（標題列、提示列、主分段按鈕）：不跟著轉場（View Transitions 用各自的 view-transition-name；備用做法不複製它們）
+const FIXED = ':scope > .top, :scope > .banner, :scope > .mseg';
 W.transition = (update, dir = 'fade', opts = {}) => {
   const app = document.getElementById('app'), root = document.documentElement, d = W.reduced() ? 'fade' : dir;
-  const run = () => { update(); if (opts.top) window.scrollTo({top: 0, behavior: 'instant'}); };
+  const run = () => { animOn = !opts.quiet; try { update(); } finally { animOn = false; } if (opts.top) window.scrollTo({top: 0, behavior: 'instant'}); };
   if (!app || document.hidden) return run();
   if (document.startViewTransition && !W.noVT) {
     root.dataset.vt = d; root.classList.toggle('vtl', !!opts.long);
@@ -50,12 +53,16 @@ W.transition = (update, dir = 'fade', opts = {}) => {
   if (ghost) { ghost.remove(); ghost = null; }
   const r = app.getBoundingClientRect(), g = app.cloneNode(true);
   g.removeAttribute('id'); g.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); g.classList.remove('vin', 'vlong', 'under');
+  g.querySelectorAll(FIXED).forEach(e => { e.style.visibility = 'hidden'; });   // 只淡出內容區（固定部分留給新畫面，不重影）
+  g.querySelectorAll('.vin').forEach(e => e.classList.remove('vin', 'vlong'));
   g.classList.add('vghost'); g.dataset.dir = d; g.setAttribute('aria-hidden', 'true'); g.inert = true;
   Object.assign(g.style, {left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: Math.max(0, innerHeight - r.top) + 'px'});
   document.body.append(g); ghost = g;
   run();
-  app.dataset.dir = d; app.classList.toggle('vlong', !!opts.long); W.restart(app, 'vin');
-  setTimeout(() => { g.remove(); if (ghost === g) ghost = null; }, msVar('--dur-s', .28) + 80);
+  app.dataset.dir = d;
+  const fixed = new Set(app.querySelectorAll(FIXED));
+  for (const c of app.children) if (!fixed.has(c)) { c.classList.toggle('vlong', !!opts.long); W.restart(c, 'vin'); }
+  setTimeout(() => { g.remove(); if (ghost === g) ghost = null; }, 260);
 };
 // 分段按鈕往哪邊換：點的按鈕在目前選的右邊 → 'left'（新內容從右邊來）；‹ › 同理
 W.segDir = b => { const bs = [...b.parentElement.querySelectorAll(':scope > button')], on = b.parentElement.querySelector(':scope > button.on'); return bs.indexOf(b) > bs.indexOf(on) ? 'left' : 'right'; };
@@ -75,9 +82,12 @@ W.segFx = root => root.querySelectorAll('.segc, .cap.seg').forEach(c => {
     ind.style.transition = ''; ind.style.transform = `translateX(${x}px)`;
   } else ind.style.transform = `translateX(${x}px)`;
 });
-// 圖表：同一張圖資料沒變（只是重畫）就不重播進場動畫
-const sigs = {};
-W.changed = (key, sig) => { const c = sigs[key] !== sig; sigs[key] = sig; return c && !W.reduced(); };
+// 圖表進場動畫要不要播：key 帶分頁前綴（'pay:bar'、'sum:bar'、'rec:pie'）
+//  播：進入分頁（W.setTab 清掉該頁簽章）、進入 App（start 清掉全部）、經過 W.transition 且資料真的變了（換年月、種類、篩選）
+//  不播：同頁背景重畫（W.render 直接呼叫）、存檔／匯入後回列表（W.transition 帶 quiet）、從明細／新增畫面／提示視窗返回
+const sigs = {}; let animOn = false;
+W.changed = (key, sig) => { const had = key in sigs, c = sigs[key] !== sig; sigs[key] = sig; return !W.reduced() && (!had || (c && animOn)); };
+W.resetFx = tab => { for (const o of [sigs, cntPrev]) for (const k of Object.keys(o)) if (!tab || k.startsWith(tab + ':')) delete o[k]; };
 W.toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; document.body.append(t); setTimeout(() => leave(t, msVar('--dur-s', .28)), 2600); };
 W.alert = (title, msg, btns) => {
   const m = document.createElement('div'); m.className = 'mask dim'; m.style.cssText = 'display:grid;place-items:center';
@@ -117,7 +127,7 @@ W.drawFig = (el, fn) => { let lw = 0, lh = 0; const go = () => { const w = el.cl
 W.ticks = (lo, hi, n = 4) => { if (lo === hi) hi = lo + 1; const st0 = (hi - lo) / n; const mag = 10 ** Math.floor(Math.log10(st0)); const st = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= st0); const t = []; for (let v = Math.floor(lo / st) * st; v <= Math.ceil(hi / st) * st + st / 2; v += st) t.push(v); return t; };
 W.wan = v => { const a = Math.abs(v); return a >= 1e4 ? `${+(v / 1e4).toFixed(a >= 1e5 ? 0 : 1)}萬` : String(Math.round(v)); };
 /* 長條圖：series=[{name,color,vals}]，line 可選 */
-W.barChart = (el, labels, series, opts = {}) => { let anim = W.changed('bar:' + (el.id || ''), JSON.stringify([labels, series.map(s => s.vals), opts.line && opts.line.vals])); W.drawFig(el, (Wd, H) => {
+W.barChart = (el, labels, series, opts = {}) => { let anim = W.changed(((W.U && W.U.tab) || '') + ':bar:' + (el.id || ''), JSON.stringify([labels, series.map(s => s.vals), opts.line && opts.line.vals])); W.drawFig(el, (Wd, H) => {
   const A = anim; anim = false;   // 只有第一次畫（資料變了）才播：長條從底部長上來、折線由左畫到右
   const L = 44, R = opts.line ? 44 : 10, T = 12, B = 26, n = labels.length; if (!n) return '';
   // null＝沒有資料：不畫柱、不算進刻度

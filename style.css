@@ -1,5 +1,5 @@
 /* 動畫：時間與曲線（全 App 統一，要調整改這裡） */
-:root{--dur:.42s;--dur-s:.28s;--dur-l:.55s;--ease:cubic-bezier(.25,.8,.25,1);--ease-io:cubic-bezier(.45,0,.25,1);--ease-out:var(--ease);
+:root{--dur:.42s;--dur-s:.28s;--dur-l:.55s;--dur-out:.18s;--delay-in:.08s;--ease:cubic-bezier(.25,.8,.25,1);--ease-io:cubic-bezier(.45,0,.25,1);--ease-out:var(--ease);
   --mv:1}   /* --mv：位移／縮放的倍數；「減少動態效果」時為 0 → 所有轉場變成純淡入淡出 */
 /*
 VOICE: 每日家計簿 iOS（Black 主題）的忠實複製
@@ -422,23 +422,26 @@ textarea{resize:none}
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,calc(12px * var(--mv)))}}
 @keyframes growY{from{transform:scaleY(0)}}
 @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-/* ---- 換畫面（W.transition）：舊的淡出＋往同方向移 6px（--dur-s），新的淡入＋從反方向 8px 移回（--dur） ---- */
-@keyframes vOut{to{opacity:0;transform:translate(calc(var(--ox,0px) * var(--mv)),calc(var(--oy,0px) * var(--mv)))}}
+/* ---- 換畫面（W.transition）：舊的只淡出（0.18 秒 ease-out，不位移），新的延遲 0.08 秒再淡入＋從反方向 8px 移回（--dur）→ 兩邊幾乎不重疊 ---- */
+@keyframes vOut{to{opacity:0}}
 @keyframes vIn{from{opacity:0;transform:translate(calc(var(--ix,0px) * var(--mv)),calc(var(--iy,0px) * var(--mv)))}}
-[data-dir=left],html[data-vt=left]{--ox:-6px;--ix:8px}
-[data-dir=right],html[data-vt=right]{--ox:6px;--ix:-8px}
-[data-dir=up],html[data-vt=up]{--oy:-6px;--iy:8px}
+[data-dir=left],html[data-vt=left]{--ix:8px}
+[data-dir=right],html[data-vt=right]{--ix:-8px}
+[data-dir=up],html[data-vt=up]{--iy:8px}
 /* 備用做法（沒有 View Transitions）：舊內容的複製疊在上面淡出，新內容在底下淡入 */
-.vghost{position:fixed;z-index:30;margin:0;overflow:hidden;pointer-events:none;animation:vOut var(--dur-s) var(--ease-io) both}
-#app.vin{animation:vIn var(--dur) var(--ease) both}#app.vin.vlong{animation-duration:var(--dur-l)}
+.vghost{position:fixed;z-index:30;margin:0;overflow:hidden;pointer-events:none;animation:vOut var(--dur-out) ease-out both}
+#app>.vin{animation:vIn var(--dur) var(--ease) var(--delay-in) both}#app>.vin.vlong{animation-duration:var(--dur-l)}
 /* View Transitions：只動整個畫面，底部分頁固定不動；轉場中照樣可以點 */
-#tabs{view-transition-name:tabs}
+/* 固定不動：底部分頁、標題列、提示列、主分段按鈕各有自己的名字，不做動畫、舊的直接藏起來（不會重影） */
+#tabs{view-transition-name:tabs}#app>.top{view-transition-name:hdr}#app>.banner{view-transition-name:banner}#app>.mseg{view-transition-name:mseg}
 ::view-transition{pointer-events:none}
 ::view-transition-group(*){animation-duration:var(--dur);animation-timing-function:var(--ease)}
-::view-transition-old(root){animation:vOut var(--dur-s) var(--ease-io) both}
-::view-transition-new(root){animation:vIn var(--dur) var(--ease) both}
-html.vtl::view-transition-new(root){animation-duration:var(--dur-l)}html.vtl::view-transition-old(root){animation-duration:var(--dur)}
-::view-transition-group(tabs){animation:none}
+::view-transition-old(root){animation:vOut var(--dur-out) ease-out both}
+::view-transition-new(root){animation:vIn var(--dur) var(--ease) var(--delay-in) both}
+html.vtl::view-transition-new(root){animation-duration:var(--dur-l)}
+::view-transition-group(tabs),::view-transition-group(hdr),::view-transition-group(banner),::view-transition-group(mseg),
+::view-transition-new(tabs),::view-transition-new(hdr),::view-transition-new(banner),::view-transition-new(mseg){animation:none}
+::view-transition-old(tabs),::view-transition-old(hdr),::view-transition-old(banner),::view-transition-old(mseg){animation:none;opacity:0}
 /* 分段按鈕底塊 */
 .segc.hasi,.cap.seg.hasi{position:relative}
 .segi{position:absolute;left:0;top:2px;bottom:2px;border-radius:8px;background:#3a3a3c;box-shadow:0 1px 3px rgba(0,0,0,.4);transform-origin:0 50%;transition:transform var(--dur) var(--ease);pointer-events:none}
@@ -474,7 +477,8 @@ html.vtl::view-transition-new(root){animation-duration:var(--dur-l)}html.vtl::vi
 #tabs button:active{transform:scale(calc(1 - .1 * var(--mv)));filter:none;transition-duration:.12s}
 /* 減少動態效果：不位移、不縮放（--mv:0），所有轉場改成 0.2 秒純淡入淡出；圖表、數字直接顯示 */
 @media (prefers-reduced-motion:reduce){
-  :root{--mv:0;--dur:.2s;--dur-s:.2s;--dur-l:.2s}
+  :root{--mv:0;--dur:.2s;--dur-s:.2s;--dur-l:.2s;--dur-out:.18s;--delay-in:0s}
   .fig rect.bin,.fig polyline.lin,.fig circle.dot,.pie .pmk,.segi{animation:none!important;transition:none!important}
   .li .chev,.tbl.sum .ar2{transition:none!important}
 }
+.mseg{margin:4px 16px 12px}
