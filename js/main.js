@@ -21,13 +21,13 @@ function tabFx() {
   i.style.width = w + 'px'; i.style.transform = `translateX(${x}px)`;
   if (from == null || from === x || W.reduced()) return;
   i.getAnimations().forEach(a => a.cancel());
-  const e = 'cubic-bezier(.32,.72,0,1)';   // 曲線套在每一段（整體線性），中點正好是拉長最多的時候
-  i.animate([{transform: `translateX(${from}px)`, easing: e}, {transform: `translateX(${(from + x) / 2}px) scaleX(1.15)`, easing: e}, {transform: `translateX(${x}px)`}], {duration: 250});
+  const e = getComputedStyle(document.documentElement).getPropertyValue('--ease').trim(), d = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-s')) * 1000;   // 曲線套在每一段（整體線性），中點正好是拉長最多的時候
+  i.animate([{transform: `translateX(${from}px)`, easing: e}, {transform: `translateX(${(from + x) / 2}px) scaleX(1.15)`, easing: e}, {transform: `translateX(${x}px)`}], {duration: d});
 }
 /* 重畫之後：分段按鈕亮塊、大數字（播不播看 W.changed／cntPrev 的規則） */
 function fx(app) { W.segFx(app); W.countAll(app); }
 // 底部分頁：內容瞬間換（不轉場），捲回頂端；進入的那一頁圖表、大數字重播
-W.setTab = t => { W.resetFx(t); W.U.tab = t; window.scrollTo({top: 0, behavior: 'instant'}); W.transition(() => W.render()); };
+W.setTab = t => W.transition(() => { W.resetFx(t); W.U.tab = t; W.render(); }, 'tab', {top: true});   // 加亮混合交叉淡化＋新內容從下方 10px 移上來
 /* 內容區左右滑：換月份／年份（有 ‹ › 的頁面）。內容跟著手指，放開超過 30% 寬度或速度夠快就換，否則彈回；垂直捲動優先 */
 {
   const app = W.$('#app'); let nodes = null, btns = null;
@@ -41,7 +41,7 @@ W.setTab = t => { W.resetFx(t); W.U.tab = t; window.scrollTo({top: 0, behavior: 
     end: (d, v) => { const b = d < 0 ? btns.next : btns.prev, ns = nodes || []; nodes = null;
       if (ok(b) && (Math.abs(d) > app.clientWidth * .3 || Math.abs(v) > .5)) { W.slideFrom = d; b.click(); return; }
       ns.forEach(n => { const x = new DOMMatrix(getComputedStyle(n).transform).m41; n.style.transform = '';
-        if (!W.reduced() && x) n.animate([{transform: `translateX(${x}px)`}, {transform: 'translateX(0)'}], {duration: 250, easing: 'cubic-bezier(.2,.8,.2,1)'}); }); }});
+        if (!W.reduced() && x) n.animate([{transform: `translateX(${x}px)`}, {transform: 'translateX(0)'}], {duration: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-s')) * 1000, easing: getComputedStyle(document.documentElement).getPropertyValue('--ease').trim()}); }); }});
 }
 // iOS Safari 要有 touchstart 監聽 :active 才會生效（按壓回饋）
 document.addEventListener('touchstart', () => {}, {passive: true});

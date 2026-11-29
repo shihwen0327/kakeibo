@@ -254,7 +254,38 @@ function openSlip(id) {
 }
 
 /* ---- 編輯（也用在 PDF 判讀後的確認） ---- */
-function kvRows(name, o) { return Object.entries(o).map(([k, v], i) => `<div class="kv" data-g="${name}"><input class="k" value="${esc(k)}" aria-label="項目名稱"><input class="v" inputmode="numeric" value="${esc(v)}" aria-label="金額"><button class="rm" data-rm aria-label="刪除這一列">×</button></div>`).join('') + `<button class="addrow" data-addrow="${name}">＋ 新增一列</button>`; }
+const kvRow = (name, k = '', v = '') => `<div class="kv" data-g="${name}"><input class="k" value="${esc(k)}" aria-label="項目名稱" enterkeyhint="next"><input class="v" inputmode="numeric" value="${esc(v)}" aria-label="金額" enterkeyhint="next"><button class="rm" data-rm aria-label="刪除這一列">×</button></div>`;
+// 每一區最後都留一列空白列（iPhone 數字鍵盤沒有 Enter：點下一格就能一直往下輸入）；儲存時空白列會被忽略
+function kvRows(name, o) { const es = Object.entries(o), last = es.at(-1), blankEnd = last && !String(last[0]).trim() && !String(last[1]).trim();
+  return es.map(([k, v]) => kvRow(name, k, v)).join('') + (blankEnd ? '' : kvRow(name)) + `<button class="addrow" data-addrow="${name}">＋ 新增一列</button>`; }
+/* 明細列的鍵盤操作（不重畫表單：直接在 DOM 插入新列，已輸入的內容、捲動位置、鍵盤都保持）
+ *  名稱按 Enter → 同列金額；金額按 Enter → 下一列名稱（最後一列就新增一列）；名稱金額都空白的列按 Enter → 下一區第一格
+ *  最後一列名稱、金額都填了 → 自動在下面多一列空白列（不移動游標）；刪除一列 → 游標到上一列金額 */
+function kvBind(pg, changed = () => {}) {
+  const root = pg.in;
+  const rowsOf = g => [...root.querySelectorAll(`.kv[data-g="${g}"]`)], groups = () => [...root.querySelectorAll('[data-addrow]')].map(b => b.dataset.addrow);
+  const blank = r => !r.querySelector('.k').value.trim() && !r.querySelector('.v').value.trim();
+  const add = (g, focus) => { const t = document.createElement('template'); t.innerHTML = kvRow(g); const r = t.content.firstElementChild; r.classList.add('kvnew');
+    root.querySelector(`[data-addrow="${g}"]`).before(r); if (focus) r.querySelector('.k').focus(); r.scrollIntoView({block: 'nearest'}); return r; };
+  const go = el => { el.focus(); el.closest('.kv')?.scrollIntoView({block: 'nearest'}); };
+  root._kvKey = e => {
+    if (e.key !== 'Enter' || e.isComposing) return; const inp = e.target.closest && e.target.closest('.kv input'); if (!inp) return;
+    e.preventDefault(); e.stopPropagation();   // Enter 不送出、不儲存
+    const r = inp.closest('.kv'), g = r.dataset.g, rs = rowsOf(g), i = rs.indexOf(r);
+    if (blank(r)) { const gs = groups(), ng = gs[gs.indexOf(g) + 1]; if (ng) go((rowsOf(ng)[0] || add(ng, false)).querySelector('.k')); else inp.blur(); return; }
+    if (inp.classList.contains('k')) return go(r.querySelector('.v'));
+    if (i === rs.length - 1) { add(g, true); changed(); } else go(rs[i + 1].querySelector('.k'));
+  };
+  root._kvInput = e => { const r = e.target.closest && e.target.closest('.kv'); if (!r) return; const rs = rowsOf(r.dataset.g);
+    if (r === rs.at(-1) && r.querySelector('.k').value.trim() && r.querySelector('.v').value.trim()) add(r.dataset.g, false); };
+  root._kvClick = e => {
+    const rm = e.target.closest('[data-rm]'), ad = e.target.closest('[data-addrow]');
+    if (rm) { const r = rm.closest('.kv'), prev = r.previousElementSibling; r.remove(); if (prev && prev.classList.contains('kv')) prev.querySelector('.v').focus(); changed(); }
+    else if (ad) add(ad.dataset.addrow, true);
+  };
+  if (!root._kvHooked) { root._kvHooked = true;   // pg.refresh() 不會重複掛
+    root.addEventListener('keydown', e => root._kvKey?.(e), true); root.addEventListener('input', e => root._kvInput?.(e)); root.addEventListener('click', e => root._kvClick?.(e)); }
+}
 function readKv(root, name) { const o = {}; root.querySelectorAll(`.kv[data-g="${name}"]`).forEach(r => { const k = r.querySelector('.k').value.trim(); const v = r.querySelector('.v').value.replace(/[,，\s]/g, ''); if (k) o[k] = name === 'attendance' ? v : (Math.round(+v) || 0); }); return o; }
 function editSlip(src, opts = {}) { W.page('modal', slipForm(src, opts)); }
 function slipForm(src, opts = {}) {
@@ -293,8 +324,7 @@ function slipForm(src, opts = {}) {
     recalc(); check();
     g('[data-x]').onclick = () => pg.close();
     if (g('#sk')) g('#sk').onchange = () => { collect(); pg.refresh(); };
-    pg.in.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { b.parentElement.remove(); recalc(); check(); });
-    pg.in.querySelectorAll('[data-addrow]').forEach(b => b.onclick = () => { collect(); p[b.dataset.addrow] = {...p[b.dataset.addrow], ['']: ''}; pg.refresh(); });
+    kvBind(pg, () => { recalc(); check(); });   // Enter 換格、新增／刪除一列（不重畫）
     g('[data-ok]').onclick = () => { collect(); if (!/^\d{4}-\d{2}-\d{2}$/.test(p.payDate)) return W.toast('請填支払日');
       if (!p.workMonth && p.kind === '給与') return W.toast('請填勤務月');
       const save = () => { if (src && src.id !== p.id && S.ps[src.id]) W.delSlip(src.id); attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); W.transition(() => { U.year = p.payDate.slice(0, 4); U.lyear = wm(p).slice(0, 4); W.render(); }, 'fade', {quiet: true}); W.refreshAll(); W.toast('已儲存'); };
@@ -319,8 +349,7 @@ function gensenForm(src, opts = {}) {
       <div class="sec">備註</div><div class="fc memo"><textarea id="gn" rows="2">${esc(p.note || '')}</textarea></div>${p.pdf ? `<div class="bb">${pdfLink(p)}</div>` : ''}`;
     const g = s => pg.in.querySelector(s);
     g('[data-x]').onclick = () => pg.close();
-    pg.in.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => b.parentElement.remove());
-    pg.in.querySelectorAll('[data-addrow]').forEach(b => b.onclick = () => { p.fields = {...readKv(pg.in, 'fields'), ['']: ''}; pg.refresh(); });
+    kvBind(pg);
     g('[data-ok]').onclick = () => { p.year = g('#gy').value.trim(); p.company = g('#gc').value.trim(); p.note = g('#gn').value.trim(); p.fields = Object.fromEntries(Object.entries(readKv(pg.in, 'fields')).filter(([, v]) => v !== 0 || true)); p.gross = p.fields['支払金額'] || 0;
       if (!/^\d{4}$/.test(p.year)) return W.toast('請填年分（西元，例如 2026）');
       const save = () => { attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); W.transition(() => { U.year = p.year; W.render(); }, 'fade', {quiet: true}); W.refreshAll(); W.toast('已儲存'); };

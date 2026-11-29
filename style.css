@@ -1,7 +1,7 @@
 /* 動畫：時間與曲線（全 App 統一，要調整改這裡） */
-:root{--t-push:.35s;--t-seg:.25s;--e-push:cubic-bezier(.2,.8,.2,1);--e-sheet:cubic-bezier(.32,.72,0,1);
-  --dur:var(--t-push);--dur-s:var(--t-seg);--dur-l:var(--t-push);--ease:var(--e-push);--ease-out:var(--e-push);
-  --mv:1}   /* 推移 .35s cubic-bezier(.2,.8,.2,1)；面板升起、亮塊 cubic-bezier(.32,.72,0,1)；--mv：位移的倍數，「減少動態效果」時為 0 */
+:root{--dur:.38s;--dur-s:.28s;--dur-l:.45s;--ease:cubic-bezier(.25,.8,.25,1);
+  --t-push:var(--dur-l);--t-seg:var(--dur-s);--e-push:var(--ease);--e-sheet:var(--ease);--ease-out:var(--ease);
+  --mv:1}   /* 所有轉場都用這些變數；--mv：位移／縮放的倍數，「減少動態效果」時為 0（只剩 0.2 秒淡化） */
 
 /* ==== Liquid Glass 玻璃材質（全 App 共用；要調整改這些變數） ==== */
 :root{
@@ -12,7 +12,7 @@
   --glass-border:1px solid rgba(255,255,255,.12);
   --glass-hi:inset 0 1px 0 rgba(255,255,255,.18);              /* 內側上緣亮線 */
   --glass-shadow:0 8px 24px rgba(0,0,0,.35);                   /* 外側柔和陰影 */
-  --card-bg:rgba(255,255,255,.06);--card-blur:blur(20px) saturate(160%);   /* 卡片用比較淡的玻璃 */
+  --card-bg:rgba(255,255,255,.06);--card-blur:blur(20px) saturate(180%);   /* 卡片用比較淡的玻璃 */
   --hair:rgba(255,255,255,.08);                                /* 卡片、標題列的分隔細線 */
   --sticky-bg:rgba(22,22,26,.94);--sticky-bg2:rgba(30,30,35,.94);--sticky-bg3:rgba(14,14,17,.94);   /* 表格固定欄：近不透明，避免橫捲時字疊在一起 */
   --mask-blur:blur(6px);
@@ -439,14 +439,20 @@ textarea{resize:none}
 /* ==== 動畫（iOS 原生做法：只有「瞬間換」和「整塊不透明地滑動」；只動 transform；內容任何時候都不半透明）
  * 例外：遮罩、提示視窗、toast 可以用 opacity ==== */
 @keyframes fadeIn{from{opacity:0}}
-@keyframes alertIn{from{opacity:0;transform:scale(calc(1 + .08 * var(--mv)))}}
-@keyframes menuIn{from{opacity:0;transform:scale(calc(1 - .4 * var(--mv)))}}
+@keyframes alertIn{from{opacity:0;transform:scale(calc(1 + .04 * var(--mv)))}}
+@keyframes menuIn{from{opacity:0;transform:scale(calc(1 - .15 * var(--mv)))}}
 @keyframes toastIn{from{transform:translate(-50%,calc(200% * var(--mv)))}}
 @keyframes growY{from{transform:scaleY(0)}}
 @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 /* 內容區推移時，滑走的舊內容（不透明、疊在原位置，overflow-x 由 #app 剪掉） */
 #app{position:relative;overflow-x:clip}
-.slold{position:absolute;left:0;right:0;overflow:hidden;pointer-events:none;z-index:1}
+.slold,.xfold{position:absolute;left:0;right:0;pointer-events:none}   /* 不設 z-index／overflow：不能自成一組，裡面的區塊才能跟新內容加亮混合 */
+/* 交叉淡化：新舊兩層都 plus-lighter（加亮混合），外層 isolation → 任何時間點加起來 100%，亮度不會掉 */
+#app.xfing{isolation:isolate}
+#app.xfing>.slold>*,#app.xfing>.xfold>*,#app.xfing>.xfn{mix-blend-mode:plus-lighter}
+/* .xf：交叉淡化期間（只限正在淡化的區塊，旁邊沒動的卡片不碰）卡片不靠 backdrop-filter，改用「背景模糊＋飽和後的平均色」（JS 依卡片位置算好放在 --xfbg），結束時換回真正的模糊看不出來 */
+#app.xfing :is(.slold,.xfold,.xfn) :is(.card,.lst),#app.xfing :is(.card,.lst):is(.xfn,.slold>*,.xfold>*){-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--glass-grad),linear-gradient(var(--card-bg),var(--card-bg)),var(--xfbg,var(--bg))}
+#app.xfing :is(.slold,.xfold,.xfn) :is(.segc:not(.mseg),.cap.seg,.ar),#app.xfing :is(.segc:not(.mseg),.cap.seg,.pnav):is(.xfn,.slold>*,.xfold>*) :is(.ar),#app.xfing :is(.segc:not(.mseg),.cap.seg):is(.xfn,.slold>*,.xfold>*){-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--glass-grad),linear-gradient(var(--glass-bg),var(--glass-bg)),var(--xfbg,var(--bg))}   /* 加亮混合放在每個區塊本身（外層只移動），卡片的 backdrop-filter 才看得到背景 */
 /* 分段按鈕、底部分頁的亮塊 */
 .segc.hasi,.cap.seg.hasi{position:relative}
 .segi{position:absolute;left:0;top:2px;bottom:2px;border-radius:8px;background:#3a3a3c;box-shadow:0 1px 3px rgba(0,0,0,.4);transform-origin:0 50%;transition:transform var(--t-seg) var(--e-sheet);pointer-events:none}
@@ -459,42 +465,43 @@ textarea{resize:none}
 #app,.page{will-change:auto}
 .under{transform:translateX(calc(-30% * var(--mv)));pointer-events:none;transition:transform var(--t-push) var(--e-push)}
 #app{transition:transform var(--t-push) var(--e-push)}
-.pshade{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity var(--t-push) var(--e-push)}
+.pshade{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity var(--t-push) var(--e-push)}
 /* 新增畫面、編輯表單（modal）：面板從底部滑上來，後面頁面不動，遮罩 0→.4 */
 .page.modal{transition:transform var(--t-push) var(--e-sheet)}
-.pmask{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.4);opacity:0;transition:opacity var(--t-push) var(--e-sheet)}
+.pmask{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.2);opacity:0;transition:opacity var(--t-push) var(--e-sheet)}
 .pshade.on,.pmask.on{opacity:1}
 /* 提示視窗：scale 1.08→1＋淡入 0.25 秒；選單：從按鈕展開 scale .6→1 0.3 秒；toast：從底部滑上來，消失時往下滑出 */
-.mask.dim{animation:fadeIn .25s var(--e-sheet) both;transition:opacity .25s var(--e-sheet)}
-.alert{animation:alertIn .25s var(--e-sheet) both}
-.pop{animation:menuIn .3s var(--e-sheet) both;transition:opacity .2s var(--e-sheet)}
+.mask.dim{animation:fadeIn var(--dur-s) var(--ease) both;transition:opacity var(--dur-s) var(--ease)}
+.alert{animation:alertIn var(--dur-s) var(--ease) both}
+.pop{animation:menuIn var(--dur-s) var(--ease) both;transition:opacity var(--dur-s) var(--ease)}
 .mask.out,.pop.out{opacity:0}
-.toast{animation:toastIn var(--t-push) var(--e-sheet) both;transition:transform .3s var(--e-push)}
+.toast{animation:toastIn var(--dur) var(--ease) both;transition:transform var(--dur-s) var(--ease)}
 .toast.out{transform:translate(-50%,calc(200% * var(--mv)))}
 /* 展開／收合（每月彙總、薪資每月清單）：瞬間換；箭頭轉向 0.25 秒 */
 .tbl.sum .ar2{transition:transform var(--t-seg) var(--e-sheet)}.tbl.sum .ar2.open{transform:rotate(90deg)}
 .li .chev{transition:transform var(--t-seg) var(--e-sheet)}
 /* 圖表：長條從底部長上來（每根延遲 20ms）、折線從左畫到右、圓餅從 12 點順時針畫開 0.5 秒 */
-.fig rect.bin{transform-box:fill-box;transform-origin:50% 100%;animation:growY .45s var(--e-push) both}
-.fig polyline.lin{stroke-dasharray:1;animation:draw .6s var(--e-push) .1s both}
-.fig circle.dot{animation:fadeIn .25s ease-out .45s both}
-.pie .pmk{stroke-dasharray:1;animation:draw .5s ease-out both}
+.fig rect.bin{transform-box:fill-box;transform-origin:50% 100%;animation:growY var(--dur-l) var(--ease) both}
+.fig polyline.lin{stroke-dasharray:1;animation:draw var(--dur-l) var(--ease) .1s both}
+.fig circle.dot{animation:fadeIn var(--dur-s) var(--ease) var(--dur-l) both}
+.pie .pmk{stroke-dasharray:1;animation:draw var(--dur-l) var(--ease) both}
 /* 明細清單左滑：編輯（藍）、刪除（紅） */
 .swr{position:relative;overflow:hidden}
-.swr .li{border-top:0;transition:transform .25s var(--e-push)}.swr+.swr{border-top:.5px solid var(--hair)}
-.swa{position:absolute;top:0;right:0;bottom:0;width:144px;display:flex;transform:translateX(144px);transition:transform .25s var(--e-push)}
+.swr .li{border-top:0;transition:transform var(--dur-s) var(--ease)}.swr+.swr{border-top:.5px solid var(--hair)}
+.swa{position:absolute;top:0;right:0;bottom:0;width:144px;display:flex;transform:translateX(144px);transition:transform var(--dur-s) var(--ease)}
 .swa button{flex:1;color:#fff;font-size:15px;font-weight:600}.swe{background:#0a84ff}.swd{background:#ff453a}
 /* 按壓回饋（不用 hover，手機上會殘留） */
-:is(button,.li,.sr,.row,[role=button]):not(td):not(.slice):not(:disabled){transition:transform .2s var(--e-push),filter .2s var(--e-push)}
+:is(button,.li,.sr,.row,[role=button]):not(td):not(.slice):not(:disabled){transition:transform var(--dur-s) var(--ease),filter var(--dur-s) var(--ease)}
 :is(button,.li,.sr,.row,[role=button]):not(td):not(.slice):not(:disabled):active{transform:scale(calc(1 - .03 * var(--mv)));filter:brightness(.85);transition-duration:.1s}
 .swr .li:active{transform:none}
-#tabs button{transition:transform .2s var(--e-push)}
+#tabs button{transition:transform var(--dur-s) var(--ease)}
 #tabs button:active{transform:scale(calc(1 - .1 * var(--mv)));filter:none;transition-duration:.1s}
 /* 減少動態效果：推移、滑入、升起都瞬間到位，圖表、數字直接顯示；手勢照樣能用，放開後直接到位 */
 @media (prefers-reduced-motion:reduce){
-  :root{--mv:0;--t-push:0s;--t-seg:0s}
-  .fig rect.bin,.fig polyline.lin,.fig circle.dot,.pie .pmk,.alert,.pop,.toast,.mask.dim{animation:none!important}
-  .segi,.swr .li,.swa,.toast{transition:none!important}
+  :root{--mv:0;--dur:.2s;--dur-s:.2s;--dur-l:.2s}   /* 只留 0.2 秒加亮混合淡化：不位移、不縮放 */
+  .fig rect.bin,.fig polyline.lin,.fig circle.dot,.pie .pmk{animation:none!important}
+  .segi,.swr .li,.swa{transition:none!important}
+  .page{transition:opacity var(--dur) var(--ease)!important}
 }
 
 /* ==== Liquid Glass：各元件 ==== */
@@ -531,7 +538,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .page.modal::before{content:"";position:sticky;top:6px;z-index:6;display:block;width:36px;height:5px;border-radius:3px;background:rgba(255,255,255,.35);margin:6px auto -11px}
 .page.modal>.in{padding-top:6px}
 .page.modal .top{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
-.pmask{background:rgba(0,0,0,.4);-webkit-backdrop-filter:var(--mask-blur);backdrop-filter:var(--mask-blur)}
+.pmask{background:rgba(0,0,0,.2);-webkit-backdrop-filter:var(--mask-blur);backdrop-filter:var(--mask-blur)}
 /* 4. 卡片：淡的玻璃（blur 只套在外層容器，清單每一列不各自 blur） */
 .card,.lst{background:var(--glass-grad),var(--card-bg);-webkit-backdrop-filter:var(--card-blur);backdrop-filter:var(--card-blur);border:1px solid var(--hair);border-radius:20px;box-shadow:var(--glass-hi)}
 .li{border-top-color:var(--hair)}.li:active{background:rgba(255,255,255,.06)}
@@ -554,7 +561,6 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .pie .slice{stroke:rgba(20,20,24,.9)}
 .pprog[hidden]{display:none}   /* 有 display:flex 的元素，hidden 時也要藏起來（玻璃底色會讓空殼看得到） */
 
-/* 內容區不 blur（推移時不失真、也省效能）：卡片、清單、內容裡的分段按鈕、‹ › 只留半透明底色、邊框、上緣亮線、陰影。
- * 保留 blur 的只有固定或浮在上面的：標題列、底部分頁、主分段按鈕、提示視窗、選單、modal、toast */
-.card,.lst,.segc:not(.mseg),.cap.seg,.pnav .ar{-webkit-backdrop-filter:none;backdrop-filter:none}
-.card,.lst{box-shadow:var(--glass-hi),0 6px 18px rgba(0,0,0,.25)}
+/* 明細列：新的一列柔和展開 */
+@keyframes kvIn{from{opacity:0;transform:translateY(calc(-6px * var(--mv)))}}
+.kv.kvnew{animation:kvIn var(--dur-s) var(--ease) both}

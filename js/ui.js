@@ -13,13 +13,14 @@ W.I = {
   yen: sv('<path d="M6 4l6 8 6-8M12 12v8M8 13h8M8 16.5h8"/>')
 };
 const I = W.I;
-/* ---- 動畫共用（iOS 原生做法）----
- * 換畫面只有兩種：瞬間換，或整塊不透明地滑動（只動 transform，內容任何時候都不半透明）。
- * 例外只有遮罩、提示視窗、toast 可以淡入淡出。
- * 時間、曲線在 style.css 最上面（--t-push、--e-push、--e-sheet…）；「減少動態效果」時 W.reduced() 為真 → 全部瞬間到位 */
+/* ---- 動畫共用 ----
+ * 柔和、不變暗：換內容時新舊兩層同時開始、同樣時間、同樣曲線，舊 opacity 1→0、新 0→1，兩層都 mix-blend-mode:plus-lighter
+ * （外層 #app 加 .xfing → isolation:isolate），任何時間點加起來都是 100%，亮度不會掉。
+ * 時間、曲線一律讀 style.css 最上面的 --dur／--dur-s／--dur-l／--ease；「減少動態效果」時這些變數變成 0.2 秒、不位移不縮放 */
 W.reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-const E_PUSH = 'cubic-bezier(.2,.8,.2,1)', E_SHEET = 'cubic-bezier(.32,.72,0,1)', T_PUSH = 350;
-const leave = (el, ms = T_PUSH) => { el.classList.add('out'); el.style.pointerEvents = 'none'; if (W.reduced()) el.remove(); else setTimeout(() => el.remove(), ms); };   // 滑出／淡出後才移除，期間不擋點擊
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const ms = n => (parseFloat(cssv(n)) || .38) * 1000, EASE = () => cssv('--ease') || 'ease';
+const leave = (el, t = ms('--dur-l')) => { el.classList.add('out'); el.style.pointerEvents = 'none'; if (W.reduced()) el.remove(); else setTimeout(() => el.remove(), t); };   // 滑出／淡出後才移除，期間不擋點擊
 W.restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); el.addEventListener('animationend', e => { if (e.target === el) el.classList.remove(cls); }, {once: true}); };
 const txOf = el => { if (!el) return 0; const t = getComputedStyle(el).transform; return t && t !== 'none' ? new DOMMatrix(t).m41 : 0; };
 // 數字從舊值跑到新值（0.5 秒 ease-out，維持千分位）；el._v 記住上一次的值，第一次從 0 開始
@@ -41,43 +42,109 @@ W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { if (e
   el._v = had ? (animOn ? cntPrev[k] : to) : 0; cntPrev[k] = to; W.countUp(el, to, v => W.amt(v, cur)); });
 
 /* ---- 換內容 ----
- * W.transition(update, dir, opts)：dir 'left'／'right' → 內容區整塊推移（W.slide）；其他 → 瞬間換。
- * opts.quiet：圖表、數字不重播（存檔、匯入後）；opts.top：捲回頂端；opts.patch：只換有變的區塊（W.patch） */
+ * W.transition(update, dir, opts)：
+ *   'left'／'right'：主分段、年份／月份 → 內容區推移 35%＋加亮混合交叉淡化（--dur-l）；手勢放開時從手指位置接續
+ *   'tab'：底部分頁 → 加亮混合交叉淡化，新內容同時從 translateY(10px) 移到 0（--dur）
+ *   其他：直接換（同頁小操作用 W.render({patch:true})，被換掉的區塊在 W.patch 裡交叉淡化）
+ * opts.quiet：圖表、數字不重播（存檔、匯入後）；opts.top：捲回頂端 */
 const run = (update, opts = {}) => { animOn = !opts.quiet; try { update(); } finally { animOn = false; } if (opts.top) window.scrollTo({top: 0, behavior: 'instant'}); };
-W.transition = (update, dir, opts = {}) => (dir === 'left' || dir === 'right') ? W.slide(update, dir, opts) : run(update, opts);
+W.transition = (update, dir, opts = {}) => (dir === 'left' || dir === 'right' || dir === 'tab') ? xfade(update, dir, opts) : run(update, opts);
 // 固定不動的部分：標題列、提示列、主分段按鈕；其餘是內容區
-const isFixed = c => c.matches('.top, .banner, .mseg, .slold');
+const isFixed = c => c.matches('.top, .banner, .mseg, .slold, .xfold');
 const contentOf = app => [...app.children].filter(c => !isFixed(c));
-// 內容區整塊推移：舊內容複製一份（不透明、不淡出）往一邊滑走，新內容從另一邊並排滑進來；0.35 秒
-// 推移中又點：舊的那份直接拿掉，目前的新內容從它現在的位置接續當成「舊的」，不排隊、不疊出第三塊
+// 交叉淡化期間：#app 加 .xfing（isolation + 卡片改用不靠 backdrop-filter 的玻璃底色，見 style.css），全部結束才拿掉
+// 交叉淡化時加亮混合的卡片看不到頁面背景（backdrop-filter 失效），淡化結束恢復模糊時會輕輕跳一下 →
+// 淡化期間（.xf）卡片改用「模糊＋飽和後的背景平均色」當底色：背景光暈是自己畫的（style.css 的 --bg-glow），
+// 在畫布上照樣畫一份，取卡片底下的平均色、套 saturate(180%)，前後外觀一致
+const GLOW = [[.08, .06, .6, .45, [10, 132, 255, .18]], [1, .45, .5, .45, [48, 209, 88, .10]], [.5, 1.05, .7, .45, [191, 90, 242, .12]]];   // 跟 --bg-glow 同步：中心 x,y、半徑 x,y（比例）、顏色
+let glowCv = null;
+const glowCanvas = () => { const w = innerWidth, h = innerHeight; if (glowCv && glowCv.width === w && glowCv.height === h) return glowCv;
+  const c = glowCv = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', {willReadFrequently: true});
+  g.fillStyle = cssv('--bg') || '#06070b'; g.fillRect(0, 0, w, h);
+  for (const [cx, cy, rx, ry, [r, gg, b, a]] of GLOW.slice().reverse()) { g.save(); g.translate(cx * w, cy * h); g.scale(1, (ry * h) / (rx * w));
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx * w); gr.addColorStop(0, `rgba(${r},${gg},${b},${a})`); gr.addColorStop(.7, `rgba(${r},${gg},${b},0)`);
+    g.fillStyle = gr; g.fillRect(-w * 3, -h * 3, w * 6, h * 6); g.restore(); }
+  return c; };
+const SAT = (c, s = 1.8) => { const [R, G, B] = c; return [
+  (.213 + .787 * s) * R + (.715 - .715 * s) * G + (.072 - .072 * s) * B, (.213 - .213 * s) * R + (.715 + .285 * s) * G + (.072 - .072 * s) * B,
+  (.213 - .213 * s) * R + (.715 - .715 * s) * G + (.072 + .928 * s) * B].map(v => Math.max(0, Math.min(255, Math.round(v)))); };
+const GLASSY = '.card, .lst, .segc:not(.mseg), .cap.seg, .pnav .ar';
+const xfPaint = root => { if (W.reduced && matchMedia('(prefers-reduced-transparency: reduce)').matches) return;
+  const g = glowCanvas().getContext('2d', {willReadFrequently: true}), w = glowCv.width, h = glowCv.height;
+  root.querySelectorAll(GLASSY).forEach(el => { const r = el.getBoundingClientRect(), x = Math.max(0, Math.floor(r.left)), y = Math.max(0, Math.floor(r.top)),
+    x2 = Math.min(w, Math.ceil(r.right)), y2 = Math.min(h, Math.ceil(r.bottom)); if (x2 <= x || y2 <= y) return;
+    const d = g.getImageData(x, y, x2 - x, y2 - y).data; let R = 0, G = 0, B = 0, n = 0; for (let i = 0; i < d.length; i += 16) { R += d[i]; G += d[i + 1]; B += d[i + 2]; n++; }
+    el.style.setProperty('--xfbg', `rgb(${SAT([R / n, G / n, B / n]).join(',')})`); }); };
+// 收尾保險：每隔一段時間看動畫是否真的都跑完（暫停中不算），跑完就收尾；不依賴牆上時間
+const xfGuard = (as, fin, D) => { const chk = () => as.every(a => a.playState === 'finished' || a.playState === 'idle' || (a.currentTime ?? 0) >= D) ? fin() : setTimeout(chk, Math.max(100, D / 2)); setTimeout(chk, D + 50); };
+let xfN = 0; const xfBegin = app => { xfPaint(app); xfN++; app.classList.add('xfing'); }, xfEnd = app => { if (--xfN <= 0) { xfN = 0; app.classList.remove('xfing'); } };
+const cloneOf = nodes => { const old = document.createElement('div'); old.className = 'slold'; old.setAttribute('aria-hidden', 'true'); old.inert = true;
+  for (const c of nodes) { const k = c.cloneNode(true); k.removeAttribute('id'); k.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); k.classList.remove('xfn'); k.style.transform = ''; k.style.opacity = ''; old.append(k); }
+  return old; };
+// cubic-bezier(x1,y1,x2,y2) 曲線：時間 t → 進度（推移逐幀算透明度用）
+const bezier = css => { const m = /cubic-bezier\(([^)]+)\)/.exec(css); if (!m) return t => t; const [x1, y1, x2, y2] = m[1].split(',').map(Number);
+  const f = (a, b, u) => 3 * a * u * (1 - u) * (1 - u) + 3 * b * u * u * (1 - u) + u * u * u;
+  return t => { let lo = 0, hi = 1; for (let i = 0; i < 30; i++) { const u = (lo + hi) / 2; if (f(x1, x2, u) < t) lo = u; else hi = u; } return f(y1, y2, (lo + hi) / 2); }; };
 let slideCur = null;
 W.slideFrom = null;   // 手勢放開時的位置（px），讓推移從手指所在處接續
-W.slide = (update, dir, opts = {}) => {
+function xfade(update, dir, opts = {}) {
   const app = document.getElementById('app'), cur = app ? contentOf(app) : [];
   if (!app || !cur.length || document.hidden) { W.slideFrom = null; return run(update, opts); }
-  const x0 = W.slideFrom ?? txOf(cur[0]); W.slideFrom = null;
-  if (slideCur) { slideCur.old.remove(); slideCur = null; }
-  if (W.reduced()) { cur.forEach(c => { c.style.transform = ''; }); return run(update, opts); }
-  const Wd = app.clientWidth, sgn = dir === 'left' ? -1 : 1, first = cur[0];
-  const old = document.createElement('div'); old.className = 'slold'; old.setAttribute('aria-hidden', 'true'); old.inert = true;
-  for (const c of cur) { const k = c.cloneNode(true); k.removeAttribute('id'); k.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); k.getAnimations?.().forEach(a => a.cancel()); k.style.transform = ''; old.append(k); }
-  const mt = parseFloat(getComputedStyle(first).marginTop) || 0, r = first.getBoundingClientRect();
-  old.style.top = (first.offsetTop - mt) + 'px'; old.style.height = Math.max(0, innerHeight - r.top + mt) + 'px';
+  const first = cur[0], x0 = W.slideFrom ?? txOf(first), o0 = +getComputedStyle(first).opacity || 1; W.slideFrom = null;
+  if (slideCur) { slideCur.cancel(); slideCur = null; }   // 推移中又點：舊的那份直接拿掉，目前畫面當成「舊的」從現在的位置接續
+  const red = W.reduced(), Wd = app.clientWidth, sy = window.scrollY;
+  const old = cloneOf(cur), mt = parseFloat(getComputedStyle(first).marginTop) || 0, r = first.getBoundingClientRect();
+  old.style.top = (first.offsetTop - mt - (opts.top ? sy : 0)) + 'px'; old.style.height = Math.max(0, innerHeight - r.top + mt) + 'px';
   run(update, opts);
-  app.append(old);
-  const nw = contentOf(app); nw.forEach(c => { c.style.transform = ''; });
-  const a = old.animate([{transform: `translateX(${x0}px)`}, {transform: `translateX(${sgn * Wd}px)`}], {duration: T_PUSH, easing: E_PUSH, fill: 'forwards'});
-  for (const c of nw) c.animate([{transform: `translateX(${x0 - sgn * Wd}px)`}, {transform: 'translateX(0)'}], {duration: T_PUSH, easing: E_PUSH});
-  const s = slideCur = {old}; a.finished.then(() => { old.remove(); if (slideCur === s) slideCur = null; }, () => {});
-};
-// 同一頁的小操作：只換有變的區塊（最上層區塊用 data-k 對應，沒有 data-k 就用順序）；HTML 相同的保留舊節點完全不動，不同的瞬間替換
+  if (opts.top) old.style.top = (parseFloat(old.style.top) + window.scrollY) + 'px';
+  app.append(old); xfBegin(app);
+  const nw = contentOf(app), D = ms(dir === 'tab' ? '--dur' : '--dur-l'), E = EASE(), sg = dir === 'left' ? -1 : 1, mv = red ? 0 : 1;
+  const oFrom = dir === 'tab' ? 'none' : `translateX(${x0}px)`, oTo = dir === 'tab' ? 'none' : `translateX(${x0 + mv * sg * .35 * Wd}px)`;
+  const nFrom = dir === 'tab' ? `translateY(${mv * 10}px)` : `translateX(${mv * (x0 - sg * .35 * Wd)}px)`;
+  nw.forEach(c => { c.style.transform = ''; c.classList.add('xfn'); });
+  // 外層只負責位置（不加 transform、z-index，否則會自成一組、加亮混合失效）；移動和淡化都放在每個複製區塊上
+  let kOld, kNew;
+  if (dir === 'tab') {
+    kOld = [{transform: oFrom, opacity: o0}, {transform: oTo, opacity: 0}]; kNew = [{transform: nFrom, opacity: 0}, {transform: 'none', opacity: 1}];
+  } else {
+    // 推移時新舊兩層各有一部分滑出畫面：按每一幀「還在畫面上的比例」補回透明度，畫面上兩層加起來始終 100%（不會在中間變暗）
+    const bz = bezier(E), xo0 = x0, xo1 = x0 + mv * sg * .35 * Wd, xn0 = mv * (x0 - sg * .35 * Wd); kOld = []; kNew = [];
+    for (let i = 0; i <= 16; i++) { const t = i / 16, e = bz(t), xo = xo0 + (xo1 - xo0) * e, xn = xn0 * (1 - e);
+      const vo = Math.max(0, 1 - Math.abs(xo) / Wd), vn = Math.max(0, 1 - Math.abs(xn) / Wd), a = o0 * (1 - e), b = e, k = (a + b) / Math.max(.01, a * vo + b * vn) * (1 + .2 * (1 - Math.min(vo, vn)));   /* 內容左右分佈不均（文字靠左、金額靠右），多補一點 */
+      kOld.push({offset: t, transform: `translateX(${xo}px)`, opacity: Math.min(1, a * k)}); kNew.push({offset: t, transform: `translateX(${xn}px)`, opacity: Math.min(1, b * k)}); }
+  }
+  const lin = dir === 'tab' ? E : 'linear';
+  const as = [...[...old.children].map(k => k.animate(kOld, {duration: D, easing: lin, fill: 'forwards'})), ...nw.map(c => c.animate(kNew, {duration: D, easing: lin}))];
+  let done = false; const fin = () => { if (done) return; done = true; old.remove(); nw.forEach(c => c.classList.remove('xfn')); xfEnd(app); if (slideCur === s) slideCur = null; };
+  const s = slideCur = {cancel: () => { as.forEach(a => a.cancel()); fin(); }};
+  Promise.all(as.map(a => a.finished.catch(() => {}))).then(fin); xfGuard(as, fin, D);   // 保險：動畫被打斷也一定收尾
+}
+W.slide = (update, dir, opts) => xfade(update, dir, opts);
+// 同一頁的小操作：只換有變的區塊（最上層區塊用 data-k 對應，沒有 data-k 就用順序）；HTML 相同的保留舊節點。
+// 換掉的區塊、以及因此被擠動位置的區塊：舊樣子複製一份留在原位置淡出、新樣子淡入（加亮混合、--dur-s、不位移）；位置沒動又沒變的區塊完全不碰
 W.patch = (box, html) => {
+  const skip = c => c.classList.contains('slold') || c.classList.contains('xfold');
   const t = document.createElement('template'); t.innerHTML = html;
-  const old = new Map(); [...box.children].forEach((c, i) => { if (!c.classList.contains('slold')) old.set(c.dataset.k || '#' + i, c); });
+  const before = [...box.children].filter(c => !skip(c)), old = new Map(); before.forEach((c, i) => old.set(c.dataset.k || '#' + i, c));
   const out = [...t.content.children].map((n, i) => { const o = old.get(n.dataset.k || '#' + i), src = n.outerHTML; if (o && o._src === src) return o; n._src = src; return n; });
-  const keep = new Set(out); [...box.children].forEach(c => { if (!keep.has(c) && !c.classList.contains('slold')) c.remove(); });
-  let ref = box.firstElementChild; while (ref && ref.classList.contains('slold')) ref = ref.nextElementSibling;
-  for (const n of out) { if (n === ref) { ref = ref.nextElementSibling; continue; } box.insertBefore(n, ref); }
+  let d0 = 0; while (d0 < before.length && before[d0] === out[d0]) d0++;
+  const live = !document.hidden && d0 < Math.max(before.length, out.length);
+  const top = c => c.offsetTop - (parseFloat(getComputedStyle(c).marginTop) || 0);
+  const snaps = live ? before.slice(d0).filter(c => !isFixed(c) && c.offsetHeight).map(c => ({c, y: top(c), h: c.offsetHeight + (parseFloat(getComputedStyle(c).marginTop) || 0), k: cloneOf([c])})) : [];
+  const keep = new Set(out); before.forEach(c => { if (!keep.has(c)) c.remove(); });
+  let ref = box.firstElementChild; while (ref && skip(ref)) ref = ref.nextElementSibling;
+  for (const n of out) { if (n === ref) { ref = ref.nextElementSibling; while (ref && skip(ref)) ref = ref.nextElementSibling; continue; } box.insertBefore(n, ref); }
+  if (!live) return;
+  const fadeOut = snaps.filter(x => !(keep.has(x.c) && top(x.c) === x.y)), stay = new Set(snaps.filter(x => !fadeOut.includes(x)).map(x => x.c));
+  const fadeIn = out.slice(d0).filter(n => !isFixed(n) && !stay.has(n));
+  if (!fadeOut.length && !fadeIn.length) return;
+  const D = ms('--dur-s'), E = EASE();
+  fadeOut.forEach(x => { x.k.classList.replace('slold', 'xfold'); x.k.style.top = x.y + 'px'; x.k.style.height = x.h + 'px'; box.append(x.k); });
+  xfBegin(box);
+  const as = [...fadeOut.flatMap(x => [...x.k.children].map(k => k.animate([{opacity: 1}, {opacity: 0}], {duration: D, easing: E, fill: 'forwards'}))),
+    ...fadeIn.map(n => { n.classList.add('xfn'); return n.animate([{opacity: 0}, {opacity: 1}], {duration: D, easing: E}); })];
+  let done = false; const fin = () => { if (done) return; done = true; fadeOut.forEach(x => x.k.remove()); fadeIn.forEach(n => n.classList.remove('xfn')); xfEnd(box); };
+  Promise.all(as.map(a => a.finished.catch(() => {}))).then(fin); xfGuard(as, fin, D);   // 保險：動畫被打斷也一定收尾
 };
 // 各頁把 HTML 放進 #app：一般整個換；W.render({patch: true}) 時只換有變的區塊
 W.setApp = (app, h) => { if (W.patchMode) return W.patch(app, h); app.innerHTML = h; for (const c of app.children) c._src = c.outerHTML; };
@@ -116,11 +183,11 @@ W.drag = (el, o) => {
 };
 
 /* ---- 提示、toast ---- */
-W.toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; document.body.append(t); setTimeout(() => leave(t, 300), 2600); };
+W.toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; document.body.append(t); setTimeout(() => leave(t, ms('--dur-s')), 2600); };
 W.alert = (title, msg, btns) => {
   const m = document.createElement('div'); m.className = 'mask dim'; m.style.cssText = 'display:grid;place-items:center';
   m.innerHTML = `<div class="alert" role="dialog"><div class="at">${esc(title)}</div>${msg ? `<div class="am">${esc(msg)}</div>` : ''}<div class="ab2">${btns.map((b, i) => `<button data-i="${i}" class="${b.s || ''}">${esc(b.t)}</button>`).join('')}</div></div>`;
-  m.onclick = e => { const b = e.target.closest('button'); if (!b || m.classList.contains('out')) return; leave(m, 250); btns[+b.dataset.i].f?.(); };
+  m.onclick = e => { const b = e.target.closest('button'); if (!b || m.classList.contains('out')) return; leave(m, ms('--dur-s')); btns[+b.dataset.i].f?.(); };
   document.body.append(m);
 };
 W.confirm = (title, msg, ok, f) => W.alert(title, msg, [{t: '取消'}, {t: ok, s: 'd', f}]);
@@ -134,14 +201,14 @@ W.page = (type, build) => {
   const push = type === 'push', under = push ? (stack.filter(x => !x.closing).at(-1)?.el || document.getElementById('app')) : null;
   const shade = document.createElement('div'); shade.className = push ? 'pshade' : 'pmask'; document.body.append(shade);
   const el = document.createElement('div'); el.className = 'page ' + type; el.innerHTML = '<div class="in"></div>';
-  const OFF = push ? 'translateX(100%)' : 'translateY(100%)';
-  el.style.transform = OFF; document.body.append(el); void el.offsetWidth;
-  el.style.transform = ''; shade.classList.add('on');
+  const red = W.reduced(), OFF = push ? 'translateX(100%)' : 'translateY(100%)', prop = red ? 'opacity' : 'transform', offV = red ? '0' : OFF;   // 減少動態效果：0.2 秒淡入，不位移
+  el.style[prop] = offV; document.body.append(el); void el.offsetWidth;
+  el.style[prop] = ''; shade.classList.add('on');
   if (under) under.classList.add('under');
   const p = {el, in: el.firstChild, under,
     close() { if (p.closing) return; p.closing = true; const i = stack.indexOf(p); if (i >= 0) stack.splice(i, 1);
       if (under && !stack.some(x => x.under === under)) { under.classList.remove('under'); under.style.transition = ''; under.style.transform = ''; }
-      el.style.transition = ''; el.style.transform = OFF; shade.style.transition = ''; shade.style.opacity = ''; shade.classList.remove('on');
+      el.style.transition = ''; el.style[prop] = offV; shade.style.transition = ''; shade.style.opacity = ''; shade.classList.remove('on');
       leave(el); leave(shade); p.onclose?.(); },
     refresh() { const y = el.scrollTop; build(p); el.scrollTop = y; }};
   const snap = () => { for (const x of [el, shade, under]) if (x) { x.style.transition = ''; } el.style.transform = ''; shade.style.opacity = ''; if (under) under.style.transform = ''; };
@@ -164,7 +231,7 @@ W.popover = (anchor, items) => {
   const pw = pop.offsetWidth, ph = pop.offsetHeight; let left = r.right - pw; if (r.left + r.width / 2 < innerWidth / 2) left = r.left; left = Math.max(8, Math.min(left, innerWidth - pw - 8));
   let top = r.bottom + 6; if (top + ph > innerHeight - 10) top = Math.max(10, r.top - ph - 6); pop.style.left = left + 'px'; pop.style.top = top + 'px';
   pop.style.transformOrigin = `${left + pw / 2 < r.left + r.width / 2 ? 'right' : 'left'} ${top < r.top ? 'bottom' : 'top'}`;   // 從按鈕那一角展開
-  const close = () => { m.remove(); leave(pop, 250); }; m.onclick = close; pop.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; close(); items[+b.dataset.i].f(); };
+  const close = () => { m.remove(); leave(pop, ms('--dur-s')); }; m.onclick = close; pop.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; close(); items[+b.dataset.i].f(); };
 };
 W.seg = (name, opts, cur) => `<div class="cap seg">${opts.map(([v, t]) => `<button data-${name}="${esc(v)}" class="${String(v) === String(cur) ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`;
 W.drawFig = (el, fn) => { let lw = 0, lh = 0; const go = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || (w === lw && h === lh)) return; lw = w; lh = h; el.innerHTML = fn(w, h); }; go(); el._ro?.disconnect(); (el._ro = new ResizeObserver(go)).observe(el); };
