@@ -179,7 +179,18 @@ const isTax = k => ITAX.test(k) || RTAX.test(k), isSocial = k => SOCIAL.test(k),
 Object.assign(W, {split, slips, gensen, jumin, checkSlip, isTax, isSocial, isHP});
 
 /* ---- 稅金試算（所得税＝曆年；住民税＝年度 6 月〜翌年 5 月，依前一年收入） ---- */
-const NONTAX = /非課税/;
+const NONTAX = /非課税/, SHUKU = /宿直|日直/;
+// 課税対象の支給額：扣掉名稱有「非課税」的項目，以及宿日直手当的非課税部分（每晚 4,000 円以內，所得税基本通達 28-1；晚數看勤怠的「宿直」「日直」）
+function nontaxOf(p) {
+  let n = 0; const pay = p.pay || {}, at = p.attendance || {};
+  for (const [k, v] of Object.entries(pay)) if (NONTAX.test(k)) n += +v || 0;
+  const sh = Object.entries(pay).filter(([k]) => SHUKU.test(k) && !NONTAX.test(k)).reduce((a, [, v]) => a + (+v || 0), 0);
+  const nights = Object.entries(at).filter(([k]) => SHUKU.test(k)).reduce((a, [, v]) => a + (parseFloat(v) || 0), 0);
+  if (sh > 0 && nights > 0) n += Math.min(sh, nights * 4000);
+  return n;
+}
+const taxableOf = p => +p.gross - nontaxOf(p);
+W.nontaxOf = nontaxOf; W.taxable = taxableOf;
 // 給与所得控除後の金額（簡易表的 4,000 円單位）；y＝所得年
 function kyuyoShotoku(x, y) {
   const mn = y <= 2024 ? 550000 : y === 2025 ? 650000 : 740000;
@@ -204,12 +215,12 @@ W.taxYear = (y, opt = {}) => {
   for (const g of G) { const f = g.fields || {}; const r = {src: g.sep ? '源泉徴収票（另計）' : '源泉徴収票', company: g.company, inc: +f['支払金額'] || 0, soc: +f['社会保険料等の金額'] || 0, wh: +f['源泉徴収税額'] || 0}; rows.push(r); }
   const cos = [...new Set(L.map(p => p.company))].filter(c => !gcos.has(c));
   for (const c of cos) { const Q = L.filter(p => p.company === c); const r = {src: '薪資單', company: c, inc: 0, soc: 0, wh: 0, n: Q.length};
-    for (const p of Q) { r.inc += +p.gross - Object.entries(p.pay || {}).filter(([k]) => NONTAX.test(k)).reduce((a, [, v]) => a + (+v || 0), 0); const x = split(p); r.soc += x.social; r.wh += x.itax; }
+    for (const p of Q) { r.inc += taxableOf(p); const x = split(p); r.soc += x.social; r.wh += x.itax; }
     // 推估：今年、這家是最後一家、最後一張不是 12 月支付 → 用最後一張月薪補到 12 月
     const last = Q.filter(p => p.kind === '給与').at(-1), now = new Date();
     if (last && y === now.getFullYear() && c === L.at(-1).company && last.payDate.slice(0, 4) == y) {
       const m = +last.payDate.slice(5, 7); const k = 12 - m;
-      if (k > 0) { const x = split(last); const gi = +last.gross - Object.entries(last.pay || {}).filter(([kk]) => NONTAX.test(kk)).reduce((a, [, v]) => a + (+v || 0), 0);
+      if (k > 0) { const x = split(last); const gi = taxableOf(last);
         r.inc += gi * k; r.soc += x.social * k; r.wh += x.itax * k; r.est = k; est += k; } }
     rows.push(r); }
   // 自繳的国民年金・国民健康保険：依繳納日算進當年的社会保険料控除

@@ -97,10 +97,10 @@ W.renderSalary = () => {
     if (G.length) h += `<div class="sec">源泉徴収票</div>`;
     for (const g of G) { const f = g.fields || {};
       if (g.sep) { h += `<div class="card"><div class="ch"><b>${esc(short(g.company))}<span class="tagb" style="margin-left:6px">另計</span></b><button class="lk" data-ps="${esc(g.id)}">查看 ›</button></div><table class="tbl sm tx">${Object.entries(f).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${yen(v)}</td></tr>`).join('')}</table>${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}</div>`; continue; }
-      const co = L.filter(p => p.company === g.company && p.kind !== '未払い賃金'); const s2 = co.reduce((a, p) => { const x = W.split(p); a.gross += +p.gross; a.social += x.social; a.itax += x.itax; return a; }, {gross: 0, social: 0, itax: 0});
+      const co = L.filter(p => p.company === g.company && p.kind !== '未払い賃金'); const s2 = co.reduce((a, p) => { const x = W.split(p); a.gross += W.taxable(p); a.nt += W.nontaxOf(p); a.social += x.social; a.itax += x.itax; return a; }, {gross: 0, nt: 0, social: 0, itax: 0});
       const rowc = (k, a, b) => { const ok = a == null || a === b; return `<tr><td>${k}</td><td class="n">${a == null ? '—' : yen(a)}</td><td class="n">${yen(b)}</td><td class="n ${ok ? 'green' : 'red'}">${a == null ? '' : ok ? '✓' : (b - a > 0 ? '+' : '') + yen(b - a)}</td></tr>`; };
       h += `<div class="card"><div class="ch"><b>${esc(short(g.company))}</b><button class="lk" data-ps="${esc(g.id)}">查看 ›</button></div>
-        <table class="tbl sm tx tx4"><thead><tr><th></th><th class="n">源泉徴収票</th><th class="n">薪資單合計</th><th class="n">差</th></tr></thead><tbody>${rowc('支払金額', f['支払金額'], s2.gross)}${rowc('社会保険料', f['社会保険料等の金額'], s2.social)}${rowc('源泉徴収税額', f['源泉徴収税額'], s2.itax)}</tbody></table>${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}</div>`; }
+        <table class="tbl sm tx tx4"><thead><tr><th></th><th class="n">源泉徴収票</th><th class="n">薪資單（課税分）</th><th class="n">差</th></tr></thead><tbody>${rowc('支払金額', f['支払金額'], s2.gross)}${rowc('社会保険料', f['社会保険料等の金額'], s2.social)}${rowc('源泉徴収税額', f['源泉徴収税額'], s2.itax)}</tbody></table>${s2.nt ? `<div class="note">薪資單已扣掉非課税部分 ${yen(s2.nt)}（非課税手当、宿直手当每晚 4,000 円以內）。</div>` : ''}${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}</div>`; }
     if (!h.includes('class="card')) h += `<div class="empty" style="padding:60px 16px">這一年沒有稅金資料</div>`;
   }
 
