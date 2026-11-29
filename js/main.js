@@ -2,26 +2,47 @@
 'use strict';
 {
 const {S, esc} = W;
-W.render = () => {
+// W.render()：整頁重畫；W.render({patch: true})：同頁小操作，只換有變的區塊（沒變的節點完全不動）
+W.render = (o = {}) => {
   if (!S.meta) return;
   W.$$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === W.U.tab));
   tabFx();
-  const y = window.scrollY;
-  ({pay: W.renderSalary, rec: W.renderRecords, sum: W.renderSummary, data: W.renderData})[W.U.tab]();
+  const y = window.scrollY; W.patchMode = !!o.patch;
+  try { ({pay: W.renderSalary, rec: W.renderRecords, sum: W.renderSummary, data: W.renderData})[W.U.tab](); } finally { W.patchMode = false; }
   window.scrollTo(0, y);
   fx(W.$('#app'));
 };
-/* 底部分頁：目前分頁底下那塊亮玻璃（.tabi）用 transform 滑到新位置；第一次直接放好 */
+/* 底部分頁：目前分頁底下那塊亮玻璃（.tabi）滑到新位置，0.25 秒；滑動中 scaleX 1.15、停下回到 1（像液體）；第一次直接放好 */
+let tabX = null;
 function tabFx() {
   const tabs = W.$('#tabs'), on = tabs && tabs.querySelector('button.on'); if (!on || tabs.hidden) return;
-  let i = tabs.querySelector('.tabi'); const first = !i;
-  if (first) { i = document.createElement('span'); i.className = 'tabi'; i.setAttribute('aria-hidden', 'true'); tabs.prepend(i); i.style.transition = 'none'; }
-  i.style.width = on.offsetWidth + 'px'; i.style.transform = `translateX(${on.offsetLeft}px)`;
-  if (first) { void i.offsetWidth; i.style.transition = ''; }
+  let i = tabs.querySelector('.tabi'); if (!i) { i = document.createElement('span'); i.className = 'tabi'; i.setAttribute('aria-hidden', 'true'); tabs.prepend(i); }
+  const x = on.offsetLeft, w = on.offsetWidth, from = tabX; tabX = x;
+  i.style.width = w + 'px'; i.style.transform = `translateX(${x}px)`;
+  if (from == null || from === x || W.reduced()) return;
+  i.getAnimations().forEach(a => a.cancel());
+  const e = 'cubic-bezier(.32,.72,0,1)';   // 曲線套在每一段（整體線性），中點正好是拉長最多的時候
+  i.animate([{transform: `translateX(${from}px)`, easing: e}, {transform: `translateX(${(from + x) / 2}px) scaleX(1.15)`, easing: e}, {transform: `translateX(${x}px)`}], {duration: 250});
 }
-/* 重畫之後：分段按鈕底塊滑到新位置、大數字從舊值跑到新值（換畫面的轉場由 W.transition 負責；單純重畫不播） */
+/* 重畫之後：分段按鈕亮塊、大數字（播不播看 W.changed／cntPrev 的規則） */
 function fx(app) { W.segFx(app); W.countAll(app); }
-W.setTab = t => W.transition(() => { W.resetFx(t); W.U.tab = t; W.render(); }, 'up', {top: true});   // 進入分頁：圖表、大數字重播
+// 底部分頁：內容瞬間換（不轉場），捲回頂端；進入的那一頁圖表、大數字重播
+W.setTab = t => { W.resetFx(t); W.U.tab = t; window.scrollTo({top: 0, behavior: 'instant'}); W.transition(() => W.render()); };
+/* 內容區左右滑：換月份／年份（有 ‹ › 的頁面）。內容跟著手指，放開超過 30% 寬度或速度夠快就換，否則彈回；垂直捲動優先 */
+{
+  const app = W.$('#app'); let nodes = null, btns = null;
+  const kids = () => [...app.children].filter(c => !c.matches('.top, .banner, .mseg, .slold'));
+  const ok = b => b && !b.disabled && b.dataset.y !== '';
+  W.drag(app, {axis: 'x',
+    start: (e, t) => { const nav = app.querySelector(':scope > .pnav'); if (!nav || e.target.closest('.scroll, .top, .mseg, input, select, textarea, .swr')) return false;
+      const a = nav.querySelectorAll('.ar'); btns = {prev: a[0], next: a[a.length - 1]}; nodes = null; return true; },
+    move: d => { nodes = nodes || kids(); const x = ok(d < 0 ? btns.next : btns.prev) ? d : d / 3;
+      nodes.forEach(n => { n.getAnimations().forEach(a => a.cancel()); n.style.transform = `translateX(${x}px)`; }); },
+    end: (d, v) => { const b = d < 0 ? btns.next : btns.prev, ns = nodes || []; nodes = null;
+      if (ok(b) && (Math.abs(d) > app.clientWidth * .3 || Math.abs(v) > .5)) { W.slideFrom = d; b.click(); return; }
+      ns.forEach(n => { const x = new DOMMatrix(getComputedStyle(n).transform).m41; n.style.transform = '';
+        if (!W.reduced() && x) n.animate([{transform: `translateX(${x}px)`}, {transform: 'translateX(0)'}], {duration: 250, easing: 'cubic-bezier(.2,.8,.2,1)'}); }); }});
+}
 // iOS Safari 要有 touchstart 監聽 :active 才會生效（按壓回饋）
 document.addEventListener('touchstart', () => {}, {passive: true});
 W.$$('#tabs button').forEach(b => b.onclick = () => W.setTab(b.dataset.tab));
@@ -67,7 +88,7 @@ async function welcome() {
   const cn = W.$('#cn'); if (cn) cn.onclick = () => W.openConnect(true);
   W.$('#emp').onclick = () => run(() => W.importBackup({app: 'wen-kakeibo', slips: [], recs: []}, prog));
 }
-function start() { W.transition(() => { W.resetFx(); W.$('#tabs').hidden = false; W.render(); }, 'fade', {long: true}); }   // 從歡迎畫面／載入完成進入 App
+function start() { W.transition(() => { W.resetFx(); W.$('#tabs').hidden = false; W.render(); }); }   // 從歡迎畫面／載入完成進入 App：瞬間換，圖表、數字重播
 async function boot2() {
   let d = null;
   try { d = await W.Store.be.load(); }

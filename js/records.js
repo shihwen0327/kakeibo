@@ -72,7 +72,7 @@ W.renderRecords = () => {
     ${curs.length > 1 ? `<div style="display:flex;justify-content:center;padding-bottom:10px">${W.seg('cur', curs, R.cur)}</div>` : ''}${totHtml(tot, R.cur)}`;
   if (P) h += `<div class="card piec"><div class="piew">${pieSvg(P, R.cur, W.changed('rec:pie', JSON.stringify([R.mk, R.kind, R.cur, P.sl.map(x => [x.g, x.v])])))}</div><div class="plg" role="list">${P.sl.map(x => `<button class="pli" role="listitem" data-pk="${esc(x.g)}" aria-pressed="false"><i style="background:${x.c}"></i><span class="pn">${esc(x.g)}</span><span class="pv num">${W.amt(x.v, R.cur)}</span><span class="pp num">${pct(x.v, P.total)}</span></button>`).join('')}</div></div>`;
   h += '<div id="reclist"></div>';
-  const app = W.$('#app'); app.innerHTML = h;
+  const app = W.$('#app'); W.setApp(app, h);
   const drawList = () => {
     const x0 = P && R.sel ? P.sl.find(x => x.g === R.sel) : null, inSel = x0 ? (x0.members ? new Set(x0.members) : new Set([x0.g])) : null;
     const Vs = inSel ? V.filter(r => inSel.has(groupOf(r))) : V;
@@ -96,9 +96,9 @@ W.renderRecords = () => {
     if (el.tagName === 'path') el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(el.dataset.pk); } }; });
   setCenter(); drawList();
   app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => W.transition(() => { R.mk = W.shiftKey(R.mk, +x.dataset.m); R.sel = null; W.render(); }, +x.dataset.m > 0 ? 'left' : 'right'));
-  app.querySelector('[data-today]').onclick = () => W.transition(() => { R.mk = W.monthKey(W.today()); R.sel = null; W.render(); }, 'fade');
-  app.querySelectorAll('[data-cur]').forEach(x => x.onclick = () => W.transition(() => { R.cur = x.dataset.cur; R.sel = null; W.render(); }, W.segDir(x)));
-  app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => W.transition(() => { R.kind = x.dataset.kind === 'all' ? 'all' : +x.dataset.kind; R.sel = null; W.render(); }, W.segDir(x)));
+  app.querySelector('[data-today]').onclick = () => W.transition(() => { R.mk = W.monthKey(W.today()); R.sel = null; W.render(); });
+  app.querySelectorAll('[data-cur]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.cur = x.dataset.cur; R.sel = null; W.render(); }, W.segDir(x)));
+  app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.kind = x.dataset.kind === 'all' ? 'all' : +x.dataset.kind; R.sel = null; W.render(); }, W.segDir(x)));
   app.querySelector('[data-s]').onclick = openSearch;
 };
 function openSearch() {
@@ -140,7 +140,7 @@ W.renderSummary = () => {
   }
   if (!groups.length) h += `<tr><td colspan="15" class="empty" style="padding:40px">這一年沒有紀錄</td></tr>`;
   h += `</tbody><tfoot><tr><td class="st">合計</td>${ks.map(k => `<td class="n">${f(colTot(k))}</td>`).join('')}<td class="n">${f(total)}</td><td class="n">${f(total / nonEmpty)}</td></tr></tfoot></table></div><div style="height:20px"></div>`;
-  const app = W.$('#app'); app.innerHTML = h;
+  const app = W.$('#app'); W.setApp(app, h);
   W.barChart(app.querySelector('#sumFig'), ks.map(k => `${+k.slice(4)}月`), [{name: R.skind ? '收入' : '支出', color: R.skind ? '#4cc760' : '#e8493c', vals: ks.map(colTot)}]);
   // 展開／收起只切換 DOM（不整頁重畫，表格橫向捲動位置不會跳回最左邊）
   const pars = groups.filter(G => G.par).map(G => G.g);
@@ -157,8 +157,8 @@ W.renderSummary = () => {
   app.querySelectorAll('[data-tgl]').forEach(td => { const go = () => { setOpen(td.dataset.tgl, !R.sopen.has(td.dataset.tgl)); label(); };
     td.onclick = go; td.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
   app.querySelectorAll('[data-y]').forEach(x => x.onclick = () => { if (x.dataset.y) W.transition(() => { R.sy = x.dataset.y; W.render(); }, W.navDir(x)); });
-  app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => W.transition(() => { R.skind = +x.dataset.kind; W.render(); }, W.segDir(x)));
-  app.querySelectorAll('[data-scur]').forEach(x => x.onclick = () => W.transition(() => { R.scur = x.dataset.scur; W.render(); }, W.segDir(x)));
+  app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.skind = +x.dataset.kind; W.render(); }, W.segDir(x)));
+  app.querySelectorAll('[data-scur]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.scur = x.dataset.scur; W.render(); }, W.segDir(x)));
   app.querySelectorAll('[data-cell]').forEach(td => { if (!td.textContent) return; td.classList.add('tap'); td.onclick = () => { const [g, c, k] = td.dataset.cell.split('|'); const [a, b] = W.monthRange(k);
     const M = L.filter(r => (r.p || r.c) === g && (!c || r.c === c) && r.d >= a && r.d <= b);
     W.page('push', pg => { pg.in.innerHTML = W.head(W.bx('back', I.back, '返回'), `${c || g}・${+k.slice(4)}月`) + `<div class="gh">${M.length} 筆・合計 ${W.amt(M.reduce((s, r) => s + r.a, 0), R.scur)}</div><div class="list">${M.map(r => row(r, true)).join('')}</div>`; pg.in.querySelector('[data-back]').onclick = () => pg.close(); bindRows(pg.in); }); }; });

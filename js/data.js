@@ -22,7 +22,7 @@ W.renderData = () => {
       <button class="sr" data-exp><span class="k">匯出薪資明細（CSV）</span><span class="gt">›</span></button>
       <button class="sr" data-bak><span class="k">下載完整備份（JSON）</span><span class="gt">›</span></button>
       <button class="sr" data-rst><span class="k">從備份檔還原</span><span class="gt">›</span></button></div><div style="height:20px"></div>`;
-  const app = W.$('#app'); app.innerHTML = h;
+  const app = W.$('#app'); W.setApp(app, h);
   app.querySelector('[data-imp]').onclick = pickCsv;
   app.querySelector('[data-ms]').onclick = e => W.popover(e.currentTarget, [1, 10].map(v => ({t: v === 1 ? '每月 1 日（日曆月）' : '每月 10 日（10 日到下月 9 日）', f: () => { S.meta.settings.monthStart = v; W.saveMeta(); W.R.mk = null; W.R.sy = null; W.transition(() => W.render(), 'fade', {quiet: true}); }})));
   app.querySelector('[data-bak]').onclick = () => { W.exportBackup(); W.toast('已下載備份檔'); };

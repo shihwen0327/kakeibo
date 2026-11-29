@@ -36,11 +36,11 @@ W.renderSalary = () => {
   if (U.sub === 'ov') {
     const X = [...L, ...Object.values(S.ps).filter(p => isSelf(p) && p.payDate.startsWith(U.year))];
     const tv = k => X.reduce((s, p) => s + val(k, p), 0);
-    h += `<div class="card hero2"><small>${U.year} 年總支給（依支払日）</small><b class="num" data-count="sal-gross" data-val="${tot.gross}" data-pre="¥">¥${yen(tot.gross)}</b>
+    h += `<div class="card hero2" data-k="hero"><small>${U.year} 年總支給（依支払日）</small><b class="num" data-count="sal-gross" data-val="${tot.gross}" data-pre="¥">¥${yen(tot.gross)}</b>
       <div class="h2r">${['net', 'ded', 'soc', 'tax'].map(k => `<button class="h2b${U.ov === k ? ' on' : ''}" data-ov="${k}" aria-pressed="${U.ov === k}"><small>${OV[k][0]} <i class="cv">▾</i></small><span class="num${k === 'net' ? ' green' : ''}">¥${yen(tv(k))}</span></button>`).join('')}</div>${tot.bonus || tot.unpaid ? `<div class="note" style="margin-top:6px">其中${[tot.bonus && `賞与 ¥${yen(tot.bonus)}`, tot.unpaid && `未払い賃金 ¥${yen(tot.unpaid)}`].filter(Boolean).join('、')}</div>` : ''}${X.length && !U.ov ? `<div class="note" style="margin-top:6px">點上面的項目可以看每個月的金額</div>` : ''}</div>`;
     if (U.ov && X.length) h += monthList(X.filter(p => !isSelf(p) || val(U.ov, p)));
-    if (L.length) h += `<div class="card"><div class="ch"><b>每月總支給與實領</b></div><div class="fig" id="payFig"></div>${W.legend([['總支給', '#8e8e93'], ['實領', '#4cc760'], ['控除（右軸）', '#f2a33a']])}</div>`;
-    if (cos.length) h += `<div class="sec">各公司</div><div class="lst">${cos.map(c => { const Q = L.filter(p => p.company === c); const g = Q.reduce((a, p) => a + +p.gross, 0), n = Q.reduce((a, p) => a + +p.net, 0);
+    if (L.length) h += `<div class="card" data-k="chart"><div class="ch"><b>每月總支給與實領</b></div><div class="fig" id="payFig"></div>${W.legend([['總支給', '#8e8e93'], ['實領', '#4cc760'], ['控除（右軸）', '#f2a33a']])}</div>`;
+    if (cos.length) h += `<div class="sec" data-k="co-h">各公司</div><div class="lst" data-k="co">${cos.map(c => { const Q = L.filter(p => p.company === c); const g = Q.reduce((a, p) => a + +p.gross, 0), n = Q.reduce((a, p) => a + +p.net, 0);
       return `<button class="li" data-co="${esc(c)}"><span class="l"><b>${esc(short(c))}</b><small>${Q.length} 份・${md(Q[0].payDate)}〜${md(Q.at(-1).payDate)} 支払</small></span><span class="r"><b class="num">${yen(g)}</b><small class="green num">實領 ${yen(n)}</small></span><span class="chev">›</span></button>`; }).join('')}</div>`;
     else h += `<div class="empty" style="padding:60px 16px">這一年沒有薪資單</div>`;
   }
@@ -75,7 +75,7 @@ W.renderSalary = () => {
       h += `<div class="sec">${esc(short(co))}<span class="secr num">${grid && fm ? `${+fm}〜${+to} 月` : `${U.lyear} 年`} ${Q.length} 份</span></div>`;
       if (!grid) {
         h += `<div class="lst">${R.map(p => { const w = W.checkSlip(p).length;
-          return `<button class="li" data-ps="${esc(p.id)}"><span class="l"><b>${p.kind !== '給与' ? tag(p) + ' ' + esc(p.title || '') : esc(label(p))}${w ? ' <span class="red">⚠</span>' : ''}</b><small>${md(p.payDate)} ${dLbl(p)}・總 <span class="num">${yen(p.gross)}</span>・扣 <span class="num">${yen(p.deduction)}</span></small></span><span class="r"><b class="green num">${yen(p.net)}</b><small>實領</small></span><span class="chev">›</span></button>`; }).join('')}</div>`;
+          return `<div class="swr" data-sw="${esc(p.id)}"><div class="swa"><button class="swe" data-swe="${esc(p.id)}">編輯</button><button class="swd" data-swd="${esc(p.id)}">刪除</button></div><button class="li" data-ps="${esc(p.id)}"><span class="l"><b>${p.kind !== '給与' ? tag(p) + ' ' + esc(p.title || '') : esc(label(p))}${w ? ' <span class="red">⚠</span>' : ''}</b><small>${md(p.payDate)} ${dLbl(p)}・總 <span class="num">${yen(p.gross)}</span>・扣 <span class="num">${yen(p.deduction)}</span></small></span><span class="r"><b class="green num">${yen(p.net)}</b><small>實領</small></span><span class="chev">›</span></button></div>`; }).join('')}</div>`;
       } else {
         const cols = key => { const o = []; for (const p of R) for (const k of Object.keys(p[key] || {})) if (!o.includes(k) && Q.some(q => +(q[key] || {})[k])) o.push(k); return o; };
         const PC = cols('pay'), DC = cols('deduct');
@@ -104,7 +104,7 @@ W.renderSalary = () => {
     if (!h.includes('class="card')) h += `<div class="empty" style="padding:60px 16px">這一年沒有稅金資料</div>`;
   }
 
-  const app = W.$('#app'); app.innerHTML = h;
+  const app = W.$('#app'); W.setApp(app, h);
   const fig = app.querySelector('#payFig');
   if (fig) { const ym = []; for (let m = 1; m <= 12; m++) ym.push(`${U.year}-${W.pad(m)}`);
     const by = m => L.filter(p => p.payDate.slice(0, 7) === m);
@@ -112,7 +112,7 @@ W.renderSalary = () => {
     W.barChart(fig, ym.map(m => `${+m.slice(5)}`), [{name: '總支給', color: '#8e8e93', vals: ym.map(m => sumM(m, p => +p.gross))}, {name: '實領', color: '#4cc760', vals: ym.map(m => sumM(m, p => +p.net))}],
       {line: {color: '#f2a33a', vals: ym.map(m => sumM(m, p => +p.deduction || 0))}}); }
   app.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { if (b.dataset.y) W.transition(() => { U.year = b.dataset.y; U.ovOpen = null; W.render(); }, W.navDir(b)); });
-  app.querySelectorAll('[data-ov]').forEach(b => b.onclick = () => W.transition(() => { U.ov = U.ov === b.dataset.ov ? null : b.dataset.ov; U.ovOpen = null; W.render(); }, 'fade'));
+  app.querySelectorAll('[data-ov]').forEach(b => b.onclick = () => { U.ov = U.ov === b.dataset.ov ? null : b.dataset.ov; U.ovOpen = null; W.render({patch: true}); });
   // 每月清單展開／收合：只切 DOM（細項淡入、收起時淡出後才隱藏、箭頭轉 90°）
   const om = (m, on) => { const b = app.querySelector(`[data-om="${m}"]`), x = app.querySelector(`[data-mx="${m}"]`); if (!b || !x) return;
     b.setAttribute('aria-expanded', on); b.querySelector('.chev').classList.toggle('op', on); clearTimeout(x._t); x.classList.remove('rin', 'rout');
@@ -121,11 +121,14 @@ W.renderSalary = () => {
   app.querySelectorAll('[data-om]').forEach(b => b.onclick = () => { const m = b.dataset.om, prev = U.ovOpen; U.ovOpen = prev === m ? null : m; if (prev && prev !== m) om(prev, false); om(m, U.ovOpen === m); });
   app.querySelectorAll('[data-f]').forEach(s => s.onchange = () => { const f = s.dataset.f, v = s.value;
     if (f === 'year') { U.lyear = v; U.fm = undefined; U.to = ''; } else if (f === 'co') { U.co = v; U.fm = undefined; U.to = ''; } else if (f === 'fm') { U.fm = v; U.to = ''; } else U.to = v;
-    W.transition(() => W.render(), 'fade'); });
-  app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => W.transition(() => { U.sub = b.dataset.sub; W.render(); }, W.segDir(b), {top: true}));
-  app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => W.transition(() => { U.view = b.dataset.view; W.render(); }, 'fade'));
-  app.querySelectorAll('[data-co]').forEach(b => b.onclick = () => W.transition(() => { U.sub = 'ls'; U.lyear = U.year; U.co = b.dataset.co; U.fm = undefined; U.to = ''; W.render(); }, 'left', {top: true}));
-  app.querySelectorAll('[data-ps]').forEach(r => r.onclick = () => openSlip(r.dataset.ps));
+    W.render({patch: true}); });
+  app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { if (!b.classList.contains('on')) W.transition(() => { U.sub = b.dataset.sub; W.render(); }, W.segDir(b)); });
+  app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { U.view = b.dataset.view; W.render({patch: true}); });
+  app.querySelectorAll('[data-co]').forEach(b => b.onclick = () => W.transition(() => { U.sub = 'ls'; U.lyear = U.year; U.co = b.dataset.co; U.fm = undefined; U.to = ''; W.render(); }, 'left'));
+  app.querySelectorAll('[data-ps]').forEach(r => r.onclick = () => { if (r.closest(".swr.open")) return W.swClose(); openSlip(r.dataset.ps); });   // 打開的列點一下＝收回
+  app.querySelectorAll('[data-swe]').forEach(b => b.onclick = e => { e.stopPropagation(); W.swClose(); editSlip(S.ps[b.dataset.swe]); });
+  app.querySelectorAll('[data-swd]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = b.dataset.swd;
+    W.confirm('刪除這份紀錄？', '刪除後無法復原（原始 PDF 檔案會保留）。', '刪除', () => { W.delSlip(id); W.render({patch: true}); }); });
   const aj = app.querySelector('[data-addj]'); if (aj) aj.onclick = () => openAdd('住民税');
   const an = app.querySelector('[data-addn]'); if (an) an.onclick = () => openAdd('国民年金');
   app.querySelector('[data-add]').onclick = () => openAdd();
@@ -134,13 +137,13 @@ W.renderSalary = () => {
 /* 總覽：實領／控除／稅金 每月清單，點月份展開細項 */
 function monthList(L) {
   const name = OV[U.ov][0], f = p => val(U.ov, p); const by = {}; for (const p of L.slice().sort((a, b) => a.payDate < b.payDate ? -1 : 1)) (by[MM(p)] = by[MM(p)] || []).push(p);
-  let h = `<div class="sec">${name}・每月（依支払日）<span class="secr num">合計 ¥${yen(L.reduce((s, p) => s + f(p), 0))}</span></div><div class="lst">`;
+  let h = `<div class="sec" data-k="ml-h">${name}・每月（依支払日）<span class="secr num">合計 ¥${yen(L.reduce((s, p) => s + f(p), 0))}</span></div><div class="lst" data-k="ml">`;
   for (const m of Object.keys(by).sort()) { const Q = by[m], open = U.ovOpen === m;
     h += `<button class="li" data-om="${m}" aria-expanded="${open}"><span class="l"><b>${+m} 月</b><small>${Q.map(p => esc(slipName(p))).join('・')}</small></span><span class="r"><b class="num${U.ov === 'net' ? ' green' : ''}">${yen(Q.reduce((s, p) => s + f(p), 0))}</b></span><span class="chev${open ? ' op' : ''}">›</span></button>`;
     h += `<div class="mx" data-mx="${m}"${open ? '' : ' hidden'}>${Q.map(monthDetail).join('')}</div>`; }
   h += '</div>';
-  if (U.ov === 'soc') h += `<div class="note" style="padding:0 20px 4px">薪資單上扣的健康保険・厚生年金＋另外繳的国民年金・国民健康保険。</div>`;
-  if (U.ov === 'tax') h += `<div class="note" style="padding:0 20px 4px">稅金＝薪資單上扣的所得税（含年末調整）＋住民税（含普通徴収）。<button class="lk" data-sub="tx">所得税試算・住民税 ›</button></div>`;
+  if (U.ov === 'soc') h += `<div class="note" data-k="ml-n" style="padding:0 20px 4px">薪資單上扣的健康保険・厚生年金＋另外繳的国民年金・国民健康保険。</div>`;
+  if (U.ov === 'tax') h += `<div class="note" data-k="ml-n" style="padding:0 20px 4px">稅金＝薪資單上扣的所得税（含年末調整）＋住民税（含普通徴収）。<button class="lk" data-sub="tx">所得税試算・住民税 ›</button></div>`;
   return h;
 }
 function monthDetail(p) {
@@ -163,6 +166,21 @@ function slipDetail(p) {
     <div class="sec">控除</div><div class="card"><table class="tbl sm">${tbl(p.deduct, 'red')}<tr class="tt"><td>控除合計</td><td class="n red">${yen(p.deduction)}</td></tr></table></div>
     ${Object.keys(p.attendance || {}).length ? `<div class="sec">勤怠</div><div class="card"><table class="tbl sm">${Object.entries(p.attendance).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${esc(v)}</td></tr>`).join('')}</table></div>` : ''}
     ${p.note ? `<div class="note" style="padding:0 16px">${esc(p.note)}</div>` : ''}`;
+}
+
+/* 明細清單左滑：露出「編輯」「刪除」，列跟著手指；放開超過按鈕寬度一半就停在打開，否則彈回；點別處或捲動時收回 */
+{
+  const app = W.$('#app'), OPEN = 144; let row = null, open = null;
+  const set = (sw, x, anim) => { const li = sw.querySelector('.li'), a = sw.querySelector('.swa');
+    for (const e of [li, a]) e.style.transition = anim ? '' : 'none';
+    li.style.transform = x ? `translateX(${x}px)` : ''; a.style.transform = `translateX(${OPEN + x}px)`; sw.classList.toggle('open', x < 0); sw._x = x; };
+  W.swClose = () => { if (open && open.isConnected) set(open, 0, true); open = null; };
+  W.drag(app, {axis: 'x',
+    start: (e, t) => { const sw = e.target.closest('.swr'); if (!sw) return false; if (open && open !== sw) W.swClose(); row = sw; return true; },
+    move: d => set(row, Math.min(0, Math.max(-OPEN * 1.15, (open === row ? -OPEN : 0) + d)), false),
+    end: (d, v) => { const x = row._x || 0, o = x < -OPEN / 2 || (v < -.5 && x < 0); set(row, o ? -OPEN : 0, true); open = o ? row : null; }});
+  addEventListener('scroll', () => W.swClose(), {passive: true});
+  document.addEventListener('touchstart', e => { if (open && !e.target.closest(".swr.open")) W.swClose(); }, {passive: true, capture: true});
 }
 
 function taxCards(y) {
