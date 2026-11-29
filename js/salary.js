@@ -97,7 +97,7 @@ W.renderSalary = () => {
     if (G.length) h += `<div class="sec">源泉徴収票</div>`;
     for (const g of G) { const f = g.fields || {};
       if (g.sep) { h += `<div class="card"><div class="ch"><b>${esc(short(g.company))}<span class="tagb" style="margin-left:6px">另計</span></b><button class="lk" data-ps="${esc(g.id)}">查看 ›</button></div><table class="tbl sm tx">${Object.entries(f).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${yen(v)}</td></tr>`).join('')}</table>${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}</div>`; continue; }
-      const co = L.filter(p => p.company === g.company && p.kind !== '未払い賃金'); const s2 = co.reduce((a, p) => { const x = W.split(p); a.gross += W.taxable(p); a.nt += W.nontaxOf(p); a.social += x.social; a.itax += x.itax; return a; }, {gross: 0, nt: 0, social: 0, itax: 0});
+      const co = L.filter(p => W.sameCo(p.company, g.company) && p.kind !== '未払い賃金'); const s2 = co.reduce((a, p) => { const x = W.split(p); a.gross += W.taxable(p); a.nt += W.nontaxOf(p); a.social += x.social; a.itax += x.itax; return a; }, {gross: 0, nt: 0, social: 0, itax: 0});
       const rowc = (k, a, b) => { const ok = a == null || a === b; return `<tr><td>${k}</td><td class="n">${a == null ? '—' : yen(a)}</td><td class="n">${yen(b)}</td><td class="n ${ok ? 'green' : 'red'}">${a == null ? '' : ok ? '✓' : (b - a > 0 ? '+' : '') + yen(b - a)}</td></tr>`; };
       h += `<div class="card"><div class="ch"><b>${esc(short(g.company))}</b><button class="lk" data-ps="${esc(g.id)}">查看 ›</button></div>
         <table class="tbl sm tx tx4"><thead><tr><th></th><th class="n">源泉徴収票</th><th class="n">薪資單（課税分）</th><th class="n">差</th></tr></thead><tbody>${rowc('支払金額', f['支払金額'], s2.gross)}${rowc('社会保険料', f['社会保険料等の金額'], s2.social)}${rowc('源泉徴収税額', f['源泉徴収税額'], s2.itax)}</tbody></table>${s2.nt ? `<div class="note">薪資單已扣掉非課税部分 ${yen(s2.nt)}（非課税手当、宿直手当每晚 4,000 円以內）。</div>` : ''}${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}</div>`; }
@@ -108,8 +108,9 @@ W.renderSalary = () => {
   const fig = app.querySelector('#payFig');
   if (fig) { const ym = []; for (let m = 1; m <= 12; m++) ym.push(`${U.year}-${W.pad(m)}`);
     const by = m => L.filter(p => p.payDate.slice(0, 7) === m);
-    W.barChart(fig, ym.map(m => `${+m.slice(5)}`), [{name: '總支給', color: '#8e8e93', vals: ym.map(m => by(m).reduce((s, p) => s + +p.gross, 0))}, {name: '實領', color: '#4cc760', vals: ym.map(m => by(m).reduce((s, p) => s + +p.net, 0))}],
-      {line: {color: '#f2a33a', vals: ym.map(m => by(m).reduce((s, p) => s + (+p.deduction || 0), 0))}}); }
+    const sumM = (m, f) => by(m).length ? by(m).reduce((s, p) => s + f(p), 0) : null;   // 沒發薪的月份＝null（不畫柱、折線斷開），不是 0
+    W.barChart(fig, ym.map(m => `${+m.slice(5)}`), [{name: '總支給', color: '#8e8e93', vals: ym.map(m => sumM(m, p => +p.gross))}, {name: '實領', color: '#4cc760', vals: ym.map(m => sumM(m, p => +p.net))}],
+      {line: {color: '#f2a33a', vals: ym.map(m => sumM(m, p => +p.deduction || 0))}}); }
   app.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { if (b.dataset.y) { U.year = b.dataset.y; U.ovOpen = null; W.render(); } });
   app.querySelectorAll('[data-ov]').forEach(b => b.onclick = () => { U.ov = U.ov === b.dataset.ov ? null : b.dataset.ov; U.ovOpen = null; W.render(); });
   app.querySelectorAll('[data-om]').forEach(b => b.onclick = () => { U.ovOpen = U.ovOpen === b.dataset.om ? null : b.dataset.om; W.render(); });
@@ -298,7 +299,12 @@ function gensenForm(src, opts = {}) {
     pg.in.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => b.parentElement.remove());
     pg.in.querySelectorAll('[data-addrow]').forEach(b => b.onclick = () => { p.fields = {...readKv(pg.in, 'fields'), ['']: ''}; pg.refresh(); });
     g('[data-ok]').onclick = () => { p.year = g('#gy').value.trim(); p.company = g('#gc').value.trim(); p.note = g('#gn').value.trim(); p.fields = Object.fromEntries(Object.entries(readKv(pg.in, 'fields')).filter(([, v]) => v !== 0 || true)); p.gross = p.fields['支払金額'] || 0;
-      if (!/^\d{4}$/.test(p.year)) return W.toast('請填年分（西元，例如 2026）'); attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); U.year = p.year; W.render(); W.refreshAll(); W.toast('已儲存'); };
+      if (!/^\d{4}$/.test(p.year)) return W.toast('請填年分（西元，例如 2026）');
+      const save = () => { attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); U.year = p.year; W.render(); W.refreshAll(); W.toast('已儲存'); };
+      // 同年分、同公司、支払金額相同的票已經存在 → 問要不要取代（避免重複計算）
+      const dup = W.gensen().find(x => x.id !== p.id && String(x.year) === String(p.year) && W.sameCo(x.company, p.company) && +((x.fields || {})['支払金額']) === +(p.fields['支払金額'] || 0));
+      if (dup) return W.alert('已經有這張源泉徴収票，要取代嗎？', `${dup.year} 年 ${dup.company}，支払金額 ${yen(+dup.fields['支払金額'] || 0)}。`, [{t: '取消'}, {t: '取代', s: 'd', f: () => { W.delSlip(dup.id); save(); }}]);
+      save(); };
     opts.bind?.(pg);
   };
 }
@@ -334,7 +340,7 @@ function attachPdf(p, job) {
 }
 const newSlip = (pdf, kind = '給与') => ({id: (kind === '未払い賃金' ? 'unpaid-' : 'payslip-') + W.uid().slice(0, 8), kind, title: kind === '未払い賃金' ? '未払い賃金' : '', company: W.slips().at(-1)?.company || '', workMonth: '', payDate: '', pay: {}, deduct: {}, attendance: {}, gross: 0, deduction: 0, net: 0, note: '', pdf});
 const newGensen = pdf => ({id: 'gensen-' + W.uid().slice(0, 8), kind: '源泉徴収票', company: W.slips().at(-1)?.company || '', year: String(new Date().getFullYear() - 1), fields: {}, note: '', pdf});
-// PDF 上的公司名稱對到已經在用的名稱（例：「株式会社西武・プリンス…」→「箱根園（西武・プリンスホテルズワールドワイド）」）
+// PDF 上的公司名稱對到已經在用的名稱（例：PDF 上印「株式会社乙ホテルズ」→ 已在用的「甲園（乙ホテルズ）」）
 function knownCompany(name, text) {
   const T = String(text || '').replace(/\s+/g, ''), N = String(name || '').replace(/\s+/g, '');
   const cos = [...new Set(Object.values(S.ps).map(p => p.company).filter(Boolean))];

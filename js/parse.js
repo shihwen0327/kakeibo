@@ -108,12 +108,12 @@ function headers(T) {
   const all = T.flatMap(r => r.toks), hs = [];
   for (const t of all) {
     const s = clean(t.s);
-    for (const [k, re] of HDR) if (re.test(s)) { hs.push({k, x: t.x, y: t.y}); t.hdr = true; }
-    const m = s.match(/^勤怠(.{2,})$/); if (m && !t.hdr) { hs.push({k: 'att', x: t.x, y: t.y}); const cut = t.w * (t.s.length - m[1].length) / t.s.length; t.s = m[1]; t.x += cut; t.w -= cut; }
+    for (const [k, re] of HDR) if (re.test(s)) { hs.push({k, x: t.x, y: t.y + t.h}); t.hdr = true; }
+    const m = s.match(/^勤怠(.{2,})$/); if (m && !t.hdr) { hs.push({k: 'att', x: t.x, y: t.y + t.h}); const cut = t.w * (t.s.length - m[1].length) / t.s.length; t.s = m[1]; t.x += cut; t.w -= cut; }
   }
   for (const t of all) { const pr = HDR2[t.s]; if (!pr) continue;
     const mate = all.find(u => pr[0].test(u.s) && ((Math.abs(u.y - t.y) < 2 && u.x > t.x && u.x - t.x < 4 * t.h) || (Math.abs(u.x - t.x) < t.h && t.y > u.y && t.y - u.y < 6 * t.h)));
-    if (mate) { hs.push({k: pr[1], x: t.x, y: t.y}); t.hdr = mate.hdr = true; } }
+    if (mate) { hs.push({k: pr[1], x: t.x, y: t.y + t.h}); t.hdr = mate.hdr = true; } }   // 標題位置用字的上緣（直排用最上面的字），項目名稱稍高一點也算在標題下面
   return hs;
 }
 const isVal = t => !t.hdr && (NUMTOK.test(t.s) || ATTV.test(t.s));
@@ -245,7 +245,10 @@ function parseGensen(pagesItems) {
     const labs = L.map(f => ({...f, w: f.xe - f.x}));
     const below = [...new Set(nums.filter(t => !used.has(t) && t.y < y - 1 && y - t.y <= 6 * h && t.x >= lo && t.x <= hi).map(t => t.y))].sort((a, b) => b - a);
     if (below.length) { const vals = nums.filter(t => t.y === below[0] && !used.has(t) && t.x >= lo && t.x <= hi).sort((a, b) => a.x - b.x);
-      for (const [v, f] of align(vals, labs)) { used.add(v); if (f.t && fields[f.lab] == null) fields[f.lab] = num(v.s.replace(/[¥￥円]/g, '')); } }
+      // 每個數字屬於「欄位起點 < 數字右邊緣」的欄位中最右邊那個（金額靠右對齊，空格不會把數字推到隔壁欄）；同一欄只取第一個
+      const got = new Set();
+      for (const v of vals) { const f = labs.filter(l => l.x < v.x + v.w - 1).at(-1); if (!f || got.has(f)) continue; got.add(f); used.add(v);
+        if (f.t && fields[f.lab] == null) fields[f.lab] = num(v.s.replace(/[¥￥円]/g, '')); } }
     for (const f of labs.filter(f => f.t && fields[f.lab] == null)) {   // 同一列右邊的數字（橫式欄位）
       const v = nums.filter(t => !used.has(t) && Math.abs(t.y - f.y) < 2 && t.x > f.xe && t.x - f.xe < 15 * h).sort((a, b) => a.x - b.x)[0];
       if (v) { used.add(v); fields[f.lab] = num(v.s.replace(/[¥￥円]/g, '')); } }

@@ -45,14 +45,17 @@ W.wan = v => { const a = Math.abs(v); return a >= 1e4 ? `${+(v / 1e4).toFixed(a 
 /* 長條圖：series=[{name,color,vals}]，line 可選 */
 W.barChart = (el, labels, series, opts = {}) => W.drawFig(el, (Wd, H) => {
   const L = 44, R = opts.line ? 44 : 10, T = 12, B = 26, n = labels.length; if (!n) return '';
-  const max = Math.max(1, ...series.flatMap(s => s.vals)); const tk = W.ticks(0, max); const hi = tk.at(-1); const y = v => T + (hi - v) / hi * (H - T - B);
+  // null＝沒有資料：不畫柱、不算進刻度
+  const max = Math.max(1, ...series.flatMap(s => s.vals).filter(v => v != null)); const tk = W.ticks(0, max); const hi = tk.at(-1); const y = v => T + (hi - v) / hi * (H - T - B);
   const bw = (Wd - L - R) / n, g = Math.max(1, bw * .16), w = Math.max(1.5, (bw - g * (series.length + 1)) / series.length);
   let s = `<svg viewBox="0 0 ${Wd} ${H}">`;
   for (const v of tk) s += `<line x1="${L}" x2="${Wd - R}" y1="${y(v)}" y2="${y(v)}" stroke="#2c2c2e"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#8e8e93">${W.wan(v)}</text>`;
   series.forEach((sr, j) => sr.vals.forEach((v, i) => { if (!v) return; s += `<rect x="${L + i * bw + g + j * (w + g)}" y="${y(v)}" width="${w}" height="${Math.max(0, y(0) - y(v))}" rx="1.5" fill="${sr.color}"><title>${esc(labels[i])} ${esc(sr.name)} ${W.yen(v)}</title></rect>`; }));
-  if (opts.line) { const lv = opts.line.vals; const lt = W.ticks(0, Math.max(1, ...lv)); const lh = lt.at(-1); const y2 = v => T + (lh - v) / lh * (H - T - B);
+  if (opts.line) { const lv = opts.line.vals; const lt = W.ticks(0, Math.max(1, ...lv.filter(v => v != null))); const lh = lt.at(-1); const y2 = v => T + (lh - v) / lh * (H - T - B);
     for (const v of lt) s += `<text x="${Wd - R + 6}" y="${y2(v) + 4}" font-size="10" fill="${opts.line.color}">${W.wan(v)}</text>`;
-    s += `<polyline points="${lv.map((v, i) => `${(L + i * bw + bw / 2).toFixed(1)},${y2(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${opts.line.color}" stroke-width="2"/>` + lv.map((v, i) => `<circle cx="${L + i * bw + bw / 2}" cy="${y2(v)}" r="2.8" fill="${opts.line.color}"/>`).join(''); }
+    const segs = [[]]; lv.forEach((v, i) => { if (v == null) { if (segs.at(-1).length) segs.push([]); } else segs.at(-1).push(`${(L + i * bw + bw / 2).toFixed(1)},${y2(v).toFixed(1)}`); });   // null 處斷開
+    for (const g of segs) if (g.length) s += `<polyline points="${g.join(' ')}" fill="none" stroke="${opts.line.color}" stroke-width="2"/>`;
+    s += lv.map((v, i) => v == null ? '' : `<circle cx="${L + i * bw + bw / 2}" cy="${y2(v)}" r="2.8" fill="${opts.line.color}"/>`).join(''); }
   const step = Math.ceil(n / (Wd < 420 ? 6 : 12));
   labels.forEach((lb, i) => { if (i % step === 0 || i === n - 1) s += `<text x="${L + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#8e8e93">${esc(lb)}</text>`; });
   return s + '</svg>';

@@ -174,6 +174,9 @@ function checkSlip(p) { const w = []; const sp = Object.values(p.pay || {}).redu
   if (sp !== +p.gross) w.push(`支給項目合計 ${yen(sp)} ≠ 總支給 ${yen(p.gross)}`); if (sd !== +p.deduction) w.push(`扣除項目合計 ${yen(sd)} ≠ 扣除合計 ${yen(p.deduction)}`);
   if (+p.gross - +p.deduction !== +p.net) w.push(`總支給 − 扣除 = ${yen(p.gross - p.deduction)}，和實領 ${yen(p.net)} 不同`); return w; }
 const SELFSOC = W.SELFSOC = ['国民年金', '国民健康保険'];
+// 公司名稱寬鬆比對：去掉括號內文字、株式会社／有限会社／合同会社、空白後相同，或一方包含另一方
+const coKey = s => String(s || '').normalize('NFKC').replace(/\([^)]*\)/g, '').replace(/株式会社|有限会社|合同会社/g, '').replace(/\s+/g, '');
+const sameCo = W.sameCo = (a, b) => { const x = coKey(a), y = coKey(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
 const jumin = () => Object.values(S.ps).filter(p => p.kind === '住民税').sort((a, b) => a.payDate < b.payDate ? -1 : 1);
 const isTax = k => ITAX.test(k) || RTAX.test(k), isSocial = k => SOCIAL.test(k), isHP = k => /健康保険|厚生年金/.test(k);
 Object.assign(W, {split, slips, gensen, jumin, checkSlip, isTax, isSocial, isHP});
@@ -209,11 +212,11 @@ function incomeTax(t) { const B = [[1950000, .05, 0], [3300000, .1, 97500], [695
 W.taxYear = (y, opt = {}) => {
   y = +y; const G = gensen().filter(g => +g.year === y);
   // 未払い賃金：該公司當年已有源泉徴収票（含另計）就已算在票上，不再重複算
-  const L = slips().filter(p => +p.payDate.slice(0, 4) === y && !(p.kind === '未払い賃金' && G.some(g => g.company === p.company)));
+  const L = slips().filter(p => +p.payDate.slice(0, 4) === y && !(p.kind === '未払い賃金' && G.some(g => sameCo(g.company, p.company))));
   const rows = []; let inc = 0, soc = 0, wh = 0, est = 0;
   const gcos = new Set(G.filter(g => !g.sep).map(g => g.company));
   for (const g of G) { const f = g.fields || {}; const r = {src: g.sep ? '源泉徴収票（另計）' : '源泉徴収票', company: g.company, inc: +f['支払金額'] || 0, soc: +f['社会保険料等の金額'] || 0, wh: +f['源泉徴収税額'] || 0}; rows.push(r); }
-  const cos = [...new Set(L.map(p => p.company))].filter(c => !gcos.has(c));
+  const cos = [...new Set(L.map(p => p.company))].filter(c => ![...gcos].some(g => sameCo(g, c)));
   for (const c of cos) { const Q = L.filter(p => p.company === c); const r = {src: '薪資單', company: c, inc: 0, soc: 0, wh: 0, n: Q.length};
     for (const p of Q) { r.inc += taxableOf(p); const x = split(p); r.soc += x.social; r.wh += x.itax; }
     // 推估：今年、這家是最後一家、最後一張不是 12 月支付 → 用最後一張月薪補到 12 月
