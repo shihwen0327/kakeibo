@@ -24,13 +24,13 @@ W.renderData = () => {
       <button class="sr" data-rst><span class="k">從備份檔還原</span><span class="gt">›</span></button></div><div style="height:20px"></div>`;
   const app = W.$('#app'); app.innerHTML = h;
   app.querySelector('[data-imp]').onclick = pickCsv;
-  app.querySelector('[data-ms]').onclick = e => W.popover(e.currentTarget, [1, 10].map(v => ({t: v === 1 ? '每月 1 日（日曆月）' : '每月 10 日（10 日到下月 9 日）', f: () => { S.meta.settings.monthStart = v; W.saveMeta(); W.R.mk = null; W.R.sy = null; W.render(); }})));
+  app.querySelector('[data-ms]').onclick = e => W.popover(e.currentTarget, [1, 10].map(v => ({t: v === 1 ? '每月 1 日（日曆月）' : '每月 10 日（10 日到下月 9 日）', f: () => { S.meta.settings.monthStart = v; W.saveMeta(); W.R.mk = null; W.R.sy = null; W.transition(() => W.render(), 'fade'); }})));
   app.querySelector('[data-bak]').onclick = () => { W.exportBackup(); W.toast('已下載備份檔'); };
   app.querySelector('[data-rst]').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
     i.onchange = async () => { const f = i.files[0]; if (!f) return; let o; try { o = await W.readBackup(f); } catch (e) { return W.toast(e.message || '讀不到這個檔案'); }
       W.confirm('從備份檔還原？', `薪資單等 ${o.slips.length} 筆、收支 ${o.recs.length} 筆（${(o.at || '').slice(0, 10)} 匯出）。同一筆會被備份蓋過，目前多出來的資料保留。`, '還原', async () => {
         const merged = {app: 'wen-kakeibo', at: o.at, meta: Object.assign({}, S.meta, {settings: (o.meta || {}).settings || S.meta.settings}), slips: [...Object.values(S.ps).filter(p => !o.slips.some(x => x.id === p.id)), ...o.slips], recs: [...S.recs.filter(r => !o.recs.some(x => x[0] === r.id)).map(r => [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd]), ...o.recs]};
-        W.toast('還原中…'); try { await W.importBackup(merged, () => {}); W.render(); W.toast('已還原'); } catch (e) { W.toast('還原失敗：' + (e.message || '')); } }); };
+        W.toast('還原中…'); try { await W.importBackup(merged, () => {}); W.transition(() => W.render(), 'fade', {long: true}); W.toast('已還原'); } catch (e) { W.toast('還原失敗：' + (e.message || '')); } }); };
     i.click(); };
   app.querySelector('[data-exr]').onclick = exportRecs; const cn = app.querySelector('[data-conn]'); if (cn && !W.Store.inClaude) cn.onclick = () => W.openConnect(true); app.querySelector('[data-exp]').onclick = exportPay;
 };
@@ -60,7 +60,7 @@ async function readCsv(file) {
       W.applyImport(plan, delGone);
       let csv = null; if (W.canFiles() && utf8) { try { csv = await W.uploadFile(new Blob([buf], {type: 'text/csv'}), file.name, 'CSV'); } catch (e) {} }
       S.meta.imports.push({at: new Date().toISOString(), file: file.name, total: parsed.recs.length, add: plan.add.length, upd: plan.upd.length, del: delGone ? plan.gone.length : 0, csv});
-      W.saveMeta(); await W.flush(); pg.close(); W.render();
+      W.saveMeta(); await W.flush(); pg.close(); W.transition(() => W.render(), 'fade');
       W.toast(`已匯入：新增 ${plan.add.length}、更新 ${plan.upd.length}${delGone ? `、刪除 ${plan.gone.length}` : ''}`);
     };
   });

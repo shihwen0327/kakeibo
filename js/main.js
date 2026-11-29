@@ -10,18 +10,9 @@ W.render = () => {
   window.scrollTo(0, y);
   fx(W.$('#app'));
 };
-/* 重畫之後的動畫：分段按鈕底塊、大數字、切分頁淡入上移、‹ › 換年月滑入 */
-let tabIn = false, navDir = 0;
-function fx(app) {
-  W.segFx(app); W.countAll(app);
-  const t = tabIn, d = navDir; tabIn = false; navDir = 0;
-  if (W.reduced()) return;
-  if (t) W.restart(app, 'tabin');
-  else if (d) { const nav = app.querySelector('.pnav'); if (nav) for (let s = nav.nextElementSibling; s; s = s.nextElementSibling) W.restart(s, d > 0 ? 'navr' : 'navl'); }
-}
-W.setTab = t => { W.U.tab = t; tabIn = true; window.scrollTo({top: 0, behavior: 'instant'}); W.render(); };
-// ‹ › 的方向：按 › 內容從右邊進，按 ‹ 從左邊進（在按鈕自己的 onclick 重畫之前先記下）
-document.addEventListener('click', e => { const b = e.target.closest('.pnav .ar'); if (b && !b.disabled && b.dataset.y !== '') navDir = b === b.parentElement.querySelector('.ar') ? -1 : 1; }, true);
+/* 重畫之後：分段按鈕底塊滑到新位置、大數字從舊值跑到新值（換畫面的轉場由 W.transition 負責；單純重畫不播） */
+function fx(app) { W.segFx(app); W.countAll(app); }
+W.setTab = t => W.transition(() => { W.U.tab = t; W.render(); }, 'up', {top: true});
 // iOS Safari 要有 touchstart 監聽 :active 才會生效（按壓回饋）
 document.addEventListener('touchstart', () => {}, {passive: true});
 W.$$('#tabs button').forEach(b => b.onclick = () => W.setTab(b.dataset.tab));
@@ -67,7 +58,7 @@ async function welcome() {
   const cn = W.$('#cn'); if (cn) cn.onclick = () => W.openConnect(true);
   W.$('#emp').onclick = () => run(() => W.importBackup({app: 'wen-kakeibo', slips: [], recs: []}, prog));
 }
-function start() { W.$('#tabs').hidden = false; W.render(); }
+function start() { W.transition(() => { W.$('#tabs').hidden = false; W.render(); }, 'fade', {long: true}); }   // 從歡迎畫面／載入完成進入 App
 async function boot2() {
   let d = null;
   try { d = await W.Store.be.load(); }

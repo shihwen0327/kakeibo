@@ -16,14 +16,14 @@ const I = W.I;
 /* ---- 動畫共用 ----
  * 時間、曲線在 style.css 最上面的 --dur、--ease；「減少動態效果」時 W.reduced() 為真，JS 端的動畫一律跳過 */
 W.reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-const OUT_MS = 300;
-const leave = (el, ms = OUT_MS) => { el.classList.add('out'); el.style.pointerEvents = 'none'; if (W.reduced()) el.remove(); else setTimeout(() => el.remove(), ms); };   // 淡出／滑出後才移除，期間不擋點擊
+const msVar = (n, d) => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || d) * 1000;   // 讀 style.css 的 --dur 等變數（秒）
+const leave = (el, ms = msVar('--dur-l', .55)) => { el.classList.add('out'); el.style.pointerEvents = 'none'; if (W.reduced()) el.remove(); else setTimeout(() => el.remove(), ms); };   // 淡出／滑出後才移除，期間不擋點擊
 W.restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); el.addEventListener('animationend', e => { if (e.target === el) el.classList.remove(cls); }, {once: true}); };
-// 數字從舊值跑到新值（0.4 秒 ease-out，維持千分位）；el._v 記住上一次的值，第一次從 0 開始
+// 數字從舊值跑到新值（0.8 秒 ease-out，維持千分位）；el._v 記住上一次的值，第一次從 0 開始
 W.countUp = (el, to, fmt = v => Math.round(v).toLocaleString('ja-JP')) => {
   const from = el._v ?? 0, pre = el.dataset.pre || ''; el._v = to; cancelAnimationFrame(el._raf);
   if (W.reduced() || from === to) { el.textContent = pre + fmt(to); return; }
-  const t0 = performance.now(), D = 400; el.textContent = pre + fmt(from);
+  const t0 = performance.now(), D = 800; el.textContent = pre + fmt(from);
   const step = now => { const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3); el.textContent = pre + fmt(k < 1 ? from + (to - from) * e : to); if (k < 1) el._raf = requestAnimationFrame(step); };
   el._raf = requestAnimationFrame(step);
 };
@@ -31,6 +31,35 @@ W.countUp = (el, to, fmt = v => Math.round(v).toLocaleString('ja-JP')) => {
 const cntPrev = {};
 W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { const k = el.dataset.count, to = +el.dataset.val, cur = el.dataset.cur || 'JPY';
   el._v = k in cntPrev ? cntPrev[k] : 0; cntPrev[k] = to; W.countUp(el, to, v => W.amt(v, cur)); });
+/* ---- 換畫面轉場：所有會換掉整塊內容的地方都經過 W.transition(update, dir) ----
+ * dir：'fade'（只淡入淡出）、'left'（新內容從右邊來）、'right'（從左邊來）、'up'（從下方飄上來）
+ * opts.top：順便捲回頂端（在舊內容還蓋著時跳，看不到畫面跳）；opts.long：用 --dur-l（大轉場）
+ * 有 View Transitions API 就用它（只動主畫面，底部分頁不動）；沒有就把舊內容複製一份疊在上面淡出，新內容在底下淡入，中間不會空白。
+ * 連點時新的直接接手（View Transitions 會跳過舊的；備用做法直接拿掉舊的那份），不排隊。 */
+let vtCur = null, ghost = null;
+W.transition = (update, dir = 'fade', opts = {}) => {
+  const app = document.getElementById('app'), root = document.documentElement, d = W.reduced() ? 'fade' : dir;
+  const run = () => { update(); if (opts.top) window.scrollTo({top: 0, behavior: 'instant'}); };
+  if (!app || document.hidden) return run();
+  if (document.startViewTransition && !W.noVT) {
+    root.dataset.vt = d; root.classList.toggle('vtl', !!opts.long);
+    const t = vtCur = document.startViewTransition(run);
+    t.finished.finally(() => { if (vtCur === t) { delete root.dataset.vt; root.classList.remove('vtl'); vtCur = null; } });
+    return t;
+  }
+  if (ghost) { ghost.remove(); ghost = null; }
+  const r = app.getBoundingClientRect(), g = app.cloneNode(true);
+  g.removeAttribute('id'); g.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); g.classList.remove('vin', 'vlong', 'under');
+  g.classList.add('vghost'); g.dataset.dir = d; g.setAttribute('aria-hidden', 'true'); g.inert = true;
+  Object.assign(g.style, {left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: Math.max(0, innerHeight - r.top) + 'px'});
+  document.body.append(g); ghost = g;
+  run();
+  app.dataset.dir = d; app.classList.toggle('vlong', !!opts.long); W.restart(app, 'vin');
+  setTimeout(() => { g.remove(); if (ghost === g) ghost = null; }, msVar('--dur-s', .28) + 80);
+};
+// 分段按鈕往哪邊換：點的按鈕在目前選的右邊 → 'left'（新內容從右邊來）；‹ › 同理
+W.segDir = b => { const bs = [...b.parentElement.querySelectorAll(':scope > button')], on = b.parentElement.querySelector(':scope > button.on'); return bs.indexOf(b) > bs.indexOf(on) ? 'left' : 'right'; };
+W.navDir = b => b === b.parentElement.querySelector('.ar') ? 'right' : 'left';
 // 分段按鈕：白色底塊（.segi）用 translateX 從舊位置滑到新位置；換了選項時，下面的內容淡入
 const segPos = {};
 W.segFx = root => root.querySelectorAll('.segc, .cap.seg').forEach(c => {
@@ -44,18 +73,16 @@ W.segFx = root => root.querySelectorAll('.segc, .cap.seg').forEach(c => {
   if (prev && prev.v !== v && !W.reduced()) {
     ind.style.transition = 'none'; ind.style.transform = `translateX(${prev.x}px) scaleX(${prev.w / w})`; void ind.offsetWidth;
     ind.style.transition = ''; ind.style.transform = `translateX(${x}px)`;
-    let top = c; while (top.parentElement && top.parentElement !== root) top = top.parentElement;
-    for (let s = top.nextElementSibling; s; s = s.nextElementSibling) W.restart(s, 'swapin');
   } else ind.style.transform = `translateX(${x}px)`;
 });
 // 圖表：同一張圖資料沒變（只是重畫）就不重播進場動畫
 const sigs = {};
 W.changed = (key, sig) => { const c = sigs[key] !== sig; sigs[key] = sig; return c && !W.reduced(); };
-W.toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; document.body.append(t); setTimeout(() => leave(t, 200), 2600); };
+W.toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; document.body.append(t); setTimeout(() => leave(t, msVar('--dur-s', .28)), 2600); };
 W.alert = (title, msg, btns) => {
   const m = document.createElement('div'); m.className = 'mask dim'; m.style.cssText = 'display:grid;place-items:center';
   m.innerHTML = `<div class="alert" role="dialog"><div class="at">${esc(title)}</div>${msg ? `<div class="am">${esc(msg)}</div>` : ''}<div class="ab2">${btns.map((b, i) => `<button data-i="${i}" class="${b.s || ''}">${esc(b.t)}</button>`).join('')}</div></div>`;
-  m.onclick = e => { const b = e.target.closest('button'); if (!b || m.classList.contains('out')) return; leave(m, 160); btns[+b.dataset.i].f?.(); };
+  m.onclick = e => { const b = e.target.closest('button'); if (!b || m.classList.contains('out')) return; leave(m, msVar('--dur', .42)); btns[+b.dataset.i].f?.(); };
   document.body.append(m);
 };
 W.confirm = (title, msg, ok, f) => W.alert(title, msg, [{t: '取消'}, {t: ok, s: 'd', f}]);
@@ -83,7 +110,7 @@ W.popover = (anchor, items) => {
   const pw = pop.offsetWidth, ph = pop.offsetHeight; let left = r.right - pw; if (r.left + r.width / 2 < innerWidth / 2) left = r.left; left = Math.max(8, Math.min(left, innerWidth - pw - 8));
   let top = r.bottom + 6; if (top + ph > innerHeight - 10) top = Math.max(10, r.top - ph - 6); pop.style.left = left + 'px'; pop.style.top = top + 'px';
   pop.style.transformOrigin = `${left + pw / 2 < r.left + r.width / 2 ? 'right' : 'left'} ${top < r.top ? 'bottom' : 'top'}`;   // 從按鈕那一角展開
-  const close = () => { m.remove(); leave(pop, 160); }; m.onclick = close; pop.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; close(); items[+b.dataset.i].f(); };
+  const close = () => { m.remove(); leave(pop, msVar('--dur-s', .28)); }; m.onclick = close; pop.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; close(); items[+b.dataset.i].f(); };
 };
 W.seg = (name, opts, cur) => `<div class="cap seg">${opts.map(([v, t]) => `<button data-${name}="${esc(v)}" class="${String(v) === String(cur) ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`;
 W.drawFig = (el, fn) => { let lw = 0, lh = 0; const go = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || (w === lw && h === lh)) return; lw = w; lh = h; el.innerHTML = fn(w, h); }; go(); new ResizeObserver(go).observe(el); };
@@ -98,7 +125,7 @@ W.barChart = (el, labels, series, opts = {}) => { let anim = W.changed('bar:' + 
   const bw = (Wd - L - R) / n, g = Math.max(1, bw * .16), w = Math.max(1.5, (bw - g * (series.length + 1)) / series.length);
   let s = `<svg viewBox="0 0 ${Wd} ${H}">`;
   for (const v of tk) s += `<line x1="${L}" x2="${Wd - R}" y1="${y(v)}" y2="${y(v)}" stroke="#2c2c2e"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#8e8e93">${W.wan(v)}</text>`;
-  series.forEach((sr, j) => sr.vals.forEach((v, i) => { if (!v) return; s += `<rect ${A ? `class="bin" style="animation-delay:${i * 15}ms" ` : ''}x="${L + i * bw + g + j * (w + g)}" y="${y(v)}" width="${w}" height="${Math.max(0, y(0) - y(v))}" rx="1.5" fill="${sr.color}"><title>${esc(labels[i])} ${esc(sr.name)} ${W.yen(v)}</title></rect>`; }));
+  series.forEach((sr, j) => sr.vals.forEach((v, i) => { if (!v) return; s += `<rect ${A ? `class="bin" style="animation-delay:${i * 30}ms" ` : ''}x="${L + i * bw + g + j * (w + g)}" y="${y(v)}" width="${w}" height="${Math.max(0, y(0) - y(v))}" rx="1.5" fill="${sr.color}"><title>${esc(labels[i])} ${esc(sr.name)} ${W.yen(v)}</title></rect>`; }));
   if (opts.line) { const lv = opts.line.vals; const lt = W.ticks(0, Math.max(1, ...lv.filter(v => v != null))); const lh = lt.at(-1); const y2 = v => T + (lh - v) / lh * (H - T - B);
     for (const v of lt) s += `<text x="${Wd - R + 6}" y="${y2(v) + 4}" font-size="10" fill="${opts.line.color}">${W.wan(v)}</text>`;
     const segs = [[]]; lv.forEach((v, i) => { if (v == null) { if (segs.at(-1).length) segs.push([]); } else segs.at(-1).push(`${(L + i * bw + bw / 2).toFixed(1)},${y2(v).toFixed(1)}`); });   // null 處斷開
