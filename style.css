@@ -73,8 +73,8 @@ textarea{resize:none}
 .tabs button.on{background:#0a0a0b}
 /* 全頁（push / modal） */
 .page{position:fixed;inset:0;background:var(--bg);z-index:40;overflow-y:auto;overscroll-behavior:contain}
-.page.push{animation:pin .25s ease-out}.page.modal{animation:pup .25s ease-out}
-@keyframes pin{from{transform:translateX(40px);opacity:0}}@keyframes pup{from{transform:translateY(40px);opacity:0}}
+.page.push{animation:pin .25s ease-out}.page.modal{animation:pup .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes pin{from{transform:translateX(40px);opacity:0}}@keyframes pup{from{transform:translateY(100%)}}
 @media (prefers-reduced-motion:reduce){.page{animation:none!important}}
 .page>.in{max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 30px);min-height:100%}
 /* 表單卡片 */
@@ -375,3 +375,12 @@ textarea{resize:none}
 .h2r .h2b span{font-size:16px;white-space:nowrap}
 .tagb.tagu{background:#3a1f1f;color:#ff9f9a}
 .fr.isauto .k::after{content:"自動";font-size:11px;color:var(--sub);background:#2c2c2e;border-radius:6px;padding:1px 6px;margin-left:6px}
+/* 新增畫面：PDF 讀取進度 */
+.pdfbar{padding:0 16px 12px}.pdfbar .pb{width:100%;justify-content:center}
+.pprog{display:flex;flex-direction:column;gap:10px}
+.prow2{display:flex;gap:10px;align-items:flex-start;font-size:15px}.prow2>b,.prow2>i{flex:none;width:18px;text-align:center;margin-top:2px}
+.prow2 small{display:block;font-size:12px;color:var(--sub);word-break:break-all}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #48484a;border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.perr{color:#ffb4ae;font-size:14px;line-height:1.5}
+.pbtn{display:flex;gap:8px}.pbtn .pb{flex:1}

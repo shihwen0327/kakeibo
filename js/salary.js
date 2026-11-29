@@ -11,10 +11,11 @@ const md = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 const MM = p => p.payDate.slice(5, 7);
 const wm = p => (p.kind === '給与' && p.workMonth) || p.payDate.slice(0, 7);   // 明細用：勤務月（賞与、未払い賃金→支払日／入帳日）
 const tag = p => p.kind === '賞与' ? '<span class="tagb">賞与</span>' : p.kind === '未払い賃金' ? '<span class="tagb tagu">未払い</span>' : '';
-const slipName = p => isSelf(p) ? `${p.kind}（自繳）` : p.kind === '賞与' ? (p.title || '賞与') : (label(p) || '給与');
+const slipName = p => isSelf(p) ? SELF_LBL[p.kind] : p.kind === '賞与' ? (p.title || '賞与') : (label(p) || '給与');
 const dLbl = p => p.kind === '未払い賃金' ? '入帳' : '支払';
 const OV = {net: ['實領', p => +p.net || 0], ded: ['控除', p => +p.deduction || 0], soc: ['健康保險・年金', p => Object.entries(p.deduct || {}).filter(([k]) => W.isHP(k)).reduce((s, [, v]) => s + (+v || 0), 0)], tax: ['稅金', p => { const x = W.split(p); return x.itax + x.rtax; }]};
-const SELF = {'住民税': 'tax', '国民年金': 'soc', '国民健康保険': 'soc'};   // 自繳紀錄 → 算進總覽哪一格
+const SELF = {'住民税': 'tax', '国民年金': 'soc', '国民健康保険': 'soc'};   // 另外繳的紀錄 → 算進總覽哪一格
+const SELF_LBL = {'住民税': '住民税（普通徴収）', '国民年金': '国民年金', '国民健康保険': '国民健康保険'};   // 顯示名稱（kind 不變）
 const isSelf = p => !!SELF[p.kind];
 const val = (k, p) => isSelf(p) ? (SELF[p.kind] === k ? +p.amount || 0 : 0) : OV[k][1](p);
 const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
@@ -119,9 +120,9 @@ W.renderSalary = () => {
   app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { U.view = b.dataset.view; W.render(); });
   app.querySelectorAll('[data-co]').forEach(b => b.onclick = () => { U.sub = 'ls'; U.lyear = U.year; U.co = b.dataset.co; U.fm = undefined; U.to = ''; W.render(); window.scrollTo(0, 0); });
   app.querySelectorAll('[data-ps]').forEach(r => r.onclick = () => openSlip(r.dataset.ps));
-  const aj = app.querySelector('[data-addj]'); if (aj) aj.onclick = () => editSelf(null, '住民税');
-  const an = app.querySelector('[data-addn]'); if (an) an.onclick = e => W.popover(e.currentTarget, [{t: '国民年金', icon: I.pen, f: () => editSelf(null, '国民年金')}, {t: '国民健康保険', icon: I.pen, f: () => editSelf(null, '国民健康保険')}]);
-  app.querySelector('[data-add]').onclick = e => W.popover(e.currentTarget, [{t: '上傳薪資單 PDF', icon: I.up, f: () => upload('slip')}, {t: '上傳源泉徴収票 PDF', icon: I.up, f: () => upload('gensen')}, {t: '手動新增薪資單', icon: I.pen, f: () => editSlip(null)}, {t: '手動新增未払い賃金', icon: I.pen, f: () => editSlip(null, {kind: '未払い賃金'})}, {t: '手動新增源泉徴収票', icon: I.pen, f: () => editGensen(null)}, {t: '新增住民税（自繳）', icon: I.pen, f: () => editSelf(null, '住民税')}, {t: '新增国民年金（自繳）', icon: I.pen, f: () => editSelf(null, '国民年金')}, {t: '新增国民健康保険（自繳）', icon: I.pen, f: () => editSelf(null, '国民健康保険')}]);
+  const aj = app.querySelector('[data-addj]'); if (aj) aj.onclick = () => openAdd('住民税');
+  const an = app.querySelector('[data-addn]'); if (an) an.onclick = () => openAdd('国民年金');
+  app.querySelector('[data-add]').onclick = () => openAdd();
 };
 
 /* 總覽：實領／控除／稅金 每月清單，點月份展開細項 */
@@ -132,12 +133,12 @@ function monthList(L) {
     h += `<button class="li" data-om="${m}" aria-expanded="${open}"><span class="l"><b>${+m} 月</b><small>${Q.map(p => esc(slipName(p))).join('・')}</small></span><span class="r"><b class="num${U.ov === 'net' ? ' green' : ''}">${yen(Q.reduce((s, p) => s + f(p), 0))}</b></span><span class="chev${open ? ' op' : ''}">›</span></button>`;
     if (open) h += `<div class="mx">${Q.map(monthDetail).join('')}</div>`; }
   h += '</div>';
-  if (U.ov === 'soc') h += `<div class="note" style="padding:0 20px 4px">薪資單上扣的健康保険・厚生年金＋自繳的国民年金・国民健康保険。</div>`;
-  if (U.ov === 'tax') h += `<div class="note" style="padding:0 20px 4px">稅金＝薪資單上扣的所得税（含年末調整）＋住民税（含自繳）。<button class="lk" data-sub="tx">所得税試算・住民税 ›</button></div>`;
+  if (U.ov === 'soc') h += `<div class="note" style="padding:0 20px 4px">薪資單上扣的健康保険・厚生年金＋另外繳的国民年金・国民健康保険。</div>`;
+  if (U.ov === 'tax') h += `<div class="note" style="padding:0 20px 4px">稅金＝薪資單上扣的所得税（含年末調整）＋住民税（含普通徴収）。<button class="lk" data-sub="tx">所得税試算・住民税 ›</button></div>`;
   return h;
 }
 function monthDetail(p) {
-  if (isSelf(p)) return `<div class="mxh"><span>${esc(p.kind)}（自繳）・${md(p.payDate)} 繳納</span><button class="lk" data-ps="${esc(p.id)}">編輯 ›</button></div><table class="tbl sm"><tr><td>${esc(p.note || p.kind)}</td><td class="n">${yen(p.amount)}</td></tr></table>`;
+  if (isSelf(p)) return `<div class="mxh"><span>${esc(SELF_LBL[p.kind])}・${md(p.payDate)} 繳納</span><button class="lk" data-ps="${esc(p.id)}">編輯 ›</button></div><table class="tbl sm"><tr><td>${esc(p.note || p.kind)}</td><td class="n">${yen(p.amount)}</td></tr></table>`;
   const rows = (o, keep, cls = '') => Object.entries(o || {}).filter(([k, v]) => +v && (!keep || keep(k))).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n ${cls}">${yen(v)}</td></tr>`).join('');
   let t;
   if (U.ov === 'net') t = `${rows(p.pay)}<tr class="tt"><td>總支給額</td><td class="n">${yen(p.gross)}</td></tr><tr><td>控除合計</td><td class="n red">−${yen(p.deduction)}</td></tr><tr class="tt"><td>實領</td><td class="n green">${yen(p.net)}</td></tr>`;
@@ -173,7 +174,7 @@ function taxCards(y) {
   }
   const paid = W.juminPaid(y), cur = W.juminEst(y), nxt = W.juminEst(y + 1);
   if (paid.items.length || cur || nxt) {
-    h += `<div class="sec">住民税<button class="lk secr" data-addj>＋ 自繳紀錄</button></div><div class="card">
+    h += `<div class="sec">住民税<button class="lk secr" data-addj>＋ 新增紀錄</button></div><div class="card">
       <div class="sub" style="font-size:13px;margin-bottom:4px">${y} 年度（${y}/6〜${y + 1}/5，依 ${y - 1} 年收入）</div>
       <table class="tbl sm tx tj">${paid.items.map(i => `<tr ${i.kind === '普通徴収' ? `data-ps="${esc(i.id)}" tabindex="0"` : ''}><td>${+i.d.slice(5, 7)}/${+i.d.slice(8, 10)}${i.d.slice(0, 4) != y ? `<span class="co"> ${i.d.slice(0, 4)}</span>` : ''}</td><td>${i.kind}${i.note ? `<div class="co">${esc(i.note)}</div>` : ''}</td><td class="n">${yen(i.amt)}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">沒有紀錄</td></tr>'}
       <tr class="tt"><td colspan="2">已繳合計</td><td class="n">${yen(paid.total)}</td></tr>${cur ? `<tr><td colspan="2">試算全年（參考）</td><td class="n">約 ${yen(cur.total)}</td></tr>` : ''}</table>
@@ -183,19 +184,20 @@ function taxCards(y) {
       <div class="note">住民税的基礎控除是 43 萬（沒跟所得税一起調高）。均等割以約 5,500 計，實際以住民税決定通知書為準。</div></div>`;
   }
   const sp = Object.values(S.ps).filter(p => W.SELFSOC.includes(p.kind) && p.payDate.startsWith(String(y))).sort((a, b) => a.payDate < b.payDate ? -1 : 1);
-  if (sp.length) h += `<div class="sec">国民年金・国民健康保険（自繳）<button class="lk secr" data-addn>＋ 自繳紀錄</button></div><div class="card">
+  if (sp.length) h += `<div class="sec">国民年金・国民健康保険<button class="lk secr" data-addn>＋ 新增紀錄</button></div><div class="card">
     <table class="tbl sm tx tj">${sp.map(p => `<tr data-ps="${esc(p.id)}" tabindex="0"><td>${md(p.payDate)}</td><td>${esc(p.kind)}${p.note ? `<div class="co">${esc(p.note)}</div>` : ''}</td><td class="n">${yen(p.amount)}</td></tr>`).join('')}
     <tr class="tt"><td colspan="2">${y} 年已繳合計</td><td class="n">${yen(sp.reduce((a, p) => a + (+p.amount || 0), 0))}</td></tr></table>
     <div class="note">依繳納日算進 ${y} 年的社会保険料控除，上面的所得税試算已經算進去了。</div></div>`;
   return h;
 }
 const SELF_ID = {'住民税': 'jumin', '国民年金': 'nenkin', '国民健康保険': 'kokuho'}, SELF_PH = {'住民税': '例：2026 年度 1 期', '国民年金': '例：2026 年 4 月分', '国民健康保険': '例：2026 年度 3 期'};
-function editSelf(src, kind) {
+function editSelf(src, kind) { W.page('modal', selfForm(src, kind)); }
+function selfForm(src, kind, opts = {}) {
   kind = src ? src.kind : kind || '住民税';
   const p = src ? W.clone(src) : {id: `${SELF_ID[kind]}-` + W.uid().slice(0, 8), kind, payDate: W.today().replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3'), amount: '', fiscal: '', note: '', gross: 0};
   const rt = kind === '住民税';
-  W.page('modal', pg => {
-    pg.in.innerHTML = W.head(W.bx('x', I.x, '取消'), `${kind}（自繳）`, '<button class="pb" data-ok>儲存</button>') +
+  return pg => {
+    pg.in.innerHTML = W.head(W.bx('x', I.x, '取消'), opts.title || SELF_LBL[kind], '<button class="pb" data-ok>儲存</button>') + (opts.top ? opts.top() : '') +
       `<div class="fc"><label class="fr"><span class="k">繳納日</span><input id="jd" type="date" value="${esc(p.payDate)}"></label><label class="fr"><span class="k">金額</span><input id="ja" inputmode="numeric" value="${esc(p.amount)}"></label>${rt ? `<label class="fr"><span class="k">年度</span><input id="jf" inputmode="numeric" placeholder="不填＝依繳納日" value="${esc(p.fiscal || '')}"></label>` : ''}</div>
       <div class="sec">備註</div><div class="fc memo"><textarea id="jn" rows="2" placeholder="${SELF_PH[kind]}">${esc(p.note || '')}</textarea></div>${src ? '<div class="bb"><button class="pb" data-del style="color:var(--red)">刪除</button></div>' : ''}`;
     const g = q => pg.in.querySelector(q);
@@ -204,7 +206,8 @@ function editSelf(src, kind) {
     g('[data-ok]').onclick = () => { p.payDate = g('#jd').value; p.amount = +String(g('#ja').value).replace(/[^\d]/g, '') || 0; const f = rt ? g('#jf').value.trim() : ''; if (rt) p.fiscal = f; p.note = g('#jn').value.trim();
       if (!p.payDate) return W.toast('請填繳納日'); if (!p.amount) return W.toast('請填金額'); if (f && !/^\d{4}$/.test(f)) return W.toast('年度請填西元年，例如 2026');
       W.putSlip(p); pg.close(); W.render(); W.toast('已儲存'); };
-  });
+    opts.bind?.(pg);
+  };
 }
 
 function pdfLink(p) { return p.pdf ? `<a class="pb lnk" href="${esc(W.fileUrl(p.pdf))}" target="_blank" rel="noopener">${I.doc}<span>原始 PDF</span></a>` : ''; }
@@ -229,16 +232,18 @@ function openSlip(id) {
 /* ---- 編輯（也用在 PDF 判讀後的確認） ---- */
 function kvRows(name, o) { return Object.entries(o).map(([k, v], i) => `<div class="kv" data-g="${name}"><input class="k" value="${esc(k)}" aria-label="項目名稱"><input class="v" inputmode="numeric" value="${esc(v)}" aria-label="金額"><button class="rm" data-rm aria-label="刪除這一列">×</button></div>`).join('') + `<button class="addrow" data-addrow="${name}">＋ 新增一列</button>`; }
 function readKv(root, name) { const o = {}; root.querySelectorAll(`.kv[data-g="${name}"]`).forEach(r => { const k = r.querySelector('.k').value.trim(); const v = r.querySelector('.v').value.replace(/[,，\s]/g, ''); if (k) o[k] = name === 'attendance' ? v : (Math.round(+v) || 0); }); return o; }
-function editSlip(src, opts = {}) {
+function editSlip(src, opts = {}) { W.page('modal', slipForm(src, opts)); }
+function slipForm(src, opts = {}) {
   const p = src ? W.clone(src) : {id: (opts.kind === '未払い賃金' ? 'unpaid-' : 'payslip-') + W.uid().slice(0, 8), kind: opts.kind || '給与', title: opts.kind === '未払い賃金' ? '未払い賃金' : '', company: W.slips().at(-1)?.company || '', workMonth: '', payDate: '', pay: {}, deduct: {}, attendance: {}, gross: 0, deduction: 0, net: 0, note: ''};
   // 合計：跟著項目自動算；合計和項目加總不同（例如 PDF 讀出來的印刷合計）就保留原值，交給 checkSlip 紅字提醒
   const sumOf = o => Object.values(o || {}).reduce((s, v) => s + (Math.round(+String(v).replace(/[,，\s]/g, '')) || 0), 0);
   const auto = {tg: !+p.gross || +p.gross === sumOf(p.pay), td: !+p.deduction || +p.deduction === sumOf(p.deduct)};
   auto.tn = !+p.net || +p.net === (+p.gross || 0) - (+p.deduction || 0);
-  W.page('modal', pg => {
-    pg.in.innerHTML = W.head(W.bx('x', I.x, '取消'), opts.title || `${src ? '編輯' : '新增'}${p.kind === '未払い賃金' ? '未払い賃金' : '薪資單'}`, '<button class="pb" data-ok>儲存</button>') +
+  const kinds = opts.kinds || ['給与', '賞与', '未払い賃金'];
+  return pg => {
+    pg.in.innerHTML = W.head(W.bx('x', I.x, '取消'), opts.title || `${src ? '編輯' : '新增'}${p.kind === '未払い賃金' ? '未払い賃金' : '薪資單'}`, '<button class="pb" data-ok>儲存</button>') + (opts.top ? opts.top() : '') +
       (opts.msg ? `<div class="banner ${opts.ok ? 'okb' : ''}">${esc(opts.msg)}</div>` : '') +
-      `<div class="fc"><label class="fr"><span class="k">種類</span><select id="sk">${['給与', '賞与', '未払い賃金'].map(k => `<option ${p.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+      `<div class="fc">${kinds.length > 1 ? `<label class="fr"><span class="k">${opts.top ? '薪資種類' : '種類'}</span><select id="sk">${kinds.map(k => `<option ${p.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>` : ''}
       <label class="fr"><span class="k">公司</span><input id="sc" value="${esc(p.company)}"></label>
       <label class="fr"><span class="k">勤務月${p.kind === '給与' ? '' : '（選填）'}</span><input id="sw" type="month" value="${esc(p.workMonth)}"></label>
       <label class="fr"><span class="k">${p.kind === '未払い賃金' ? '入帳日' : '支払日'}</span><input id="sd" type="date" value="${esc(p.payDate)}"></label>
@@ -251,24 +256,24 @@ function editSlip(src, opts = {}) {
       <div id="chk" class="note" style="padding:0 16px"></div>
       <div class="sec">備註</div><div class="fc memo"><textarea id="sn" rows="2">${esc(p.note || '')}</textarea></div>${p.pdf ? `<div class="bb">${pdfLink(p)}</div>` : ''}<div style="height:30px"></div>`;
     const g = s => pg.in.querySelector(s);
-    const collect = () => { p.kind = g('#sk').value; p.company = g('#sc').value.trim(); p.workMonth = g('#sw').value; p.payDate = g('#sd').value; if (g('#st')) p.title = g('#st').value.trim();
+    const collect = () => { if (g('#sk')) p.kind = g('#sk').value; p.company = g('#sc').value.trim(); p.workMonth = g('#sw').value; p.payDate = g('#sd').value; if (g('#st')) p.title = g('#st').value.trim();
       p.pay = readKv(pg.in, 'pay'); p.deduct = readKv(pg.in, 'deduct'); p.attendance = readKv(pg.in, 'attendance'); const n = s => Math.round(+g(s).value.replace(/[,，\s]/g, '')) || 0; p.gross = n('#tg'); p.deduction = n('#td'); p.net = n('#tn'); p.note = g('#sn').value.trim(); };
     const check = () => { collect(); const w = W.checkSlip(p); g('#chk').innerHTML = w.length ? w.map(x => `<span class="red">⚠ ${esc(x)}</span>`).join('<br>') : '<span class="green">✓ 支給、控除、實領三個合計都對得上</span>'; };
     const num = s => Math.round(+g(s).value.replace(/[,，\s]/g, '')) || 0;
     const recalc = skip => { const v = {tg: sumOf(readKv(pg.in, 'pay')), td: sumOf(readKv(pg.in, 'deduct'))};
       for (const k of ['tg', 'td', 'tn']) { if (k === 'tn') v.tn = num('#tg') - num('#td'); if (auto[k] && k !== skip) g('#' + k).value = v[k] || ''; g('#' + k).closest('.fr').classList.toggle('isauto', auto[k]); } };
-    pg.in.oninput = e => { const id = e.target.id; if (id in auto) auto[id] = e.target.value.trim() === ''; recalc(id); check(); };
-    pg.onBlur = e => { if (e.target.id in auto) { recalc(); check(); } };
-    if (!pg.blurHooked) { pg.blurHooked = true; pg.in.addEventListener('focusout', e => pg.onBlur(e)); }
+    pg.in.oninput = e => { if (!g('#tg')) return; const id = e.target.id; if (id in auto) auto[id] = e.target.value.trim() === ''; recalc(id); check(); };
+    pg.onBlur = e => { if (e.target.id in auto && g('#tg')) { recalc(); check(); } };
+    if (!pg.blurHooked) { pg.blurHooked = true; pg.in.addEventListener('focusout', e => pg.onBlur?.(e)); }
     g('[data-recalc]').onclick = () => { auto.tg = auto.td = auto.tn = true; recalc(); check(); };
     recalc(); check();
     g('[data-x]').onclick = () => pg.close();
-    g('#sk').onchange = () => { collect(); pg.refresh(); };
+    if (g('#sk')) g('#sk').onchange = () => { collect(); pg.refresh(); };
     pg.in.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { b.parentElement.remove(); recalc(); check(); });
     pg.in.querySelectorAll('[data-addrow]').forEach(b => b.onclick = () => { collect(); p[b.dataset.addrow] = {...p[b.dataset.addrow], ['']: ''}; pg.refresh(); });
     g('[data-ok]').onclick = () => { collect(); if (!/^\d{4}-\d{2}-\d{2}$/.test(p.payDate)) return W.toast('請填支払日');
       if (!p.workMonth && p.kind === '給与') return W.toast('請填勤務月');
-      const save = () => { if (src && src.id !== p.id && S.ps[src.id]) W.delSlip(src.id); W.putSlip(p); pg.close(); U.year = p.payDate.slice(0, 4); U.lyear = wm(p).slice(0, 4); W.render(); W.refreshAll(); W.toast('已儲存'); };
+      const save = () => { if (src && src.id !== p.id && S.ps[src.id]) W.delSlip(src.id); attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); U.year = p.payDate.slice(0, 4); U.lyear = wm(p).slice(0, 4); W.render(); W.refreshAll(); W.toast('已儲存'); };
       const fresh = !src || opts.fresh;
       if (fresh && S.ps[p.id]) { const o = S.ps[p.id]; return W.alert('已經有這個月的薪資單', `${o.payDate} 支払 ${o.company}，實領 ${yen(o.net)}。要用這份取代嗎？`, [{t: '取消'}, {t: '取代', s: 'd', f: save}]); }
       const dup = W.slips().find(x => x.id !== p.id && x.payDate === p.payDate && x.kind === p.kind && x.company === p.company);
@@ -276,13 +281,15 @@ function editSlip(src, opts = {}) {
       if (dup) return W.alert('已經有同一天的薪資單', `${dup.payDate} ${dup.company}。要用這份取代嗎？`, [{t: '取消'}, {t: '取代', s: 'd', f: () => { W.delSlip(dup.id); save(); }}]);
       if (w.length) return W.alert('合計對不上', w.join('\n'), [{t: '回去修改'}, {t: '照樣儲存', s: 'b', f: save}]);
       save(); };
-  });
+    opts.bind?.(pg);
+  };
 }
-function editGensen(src, opts = {}) {
+function editGensen(src, opts = {}) { W.page('modal', gensenForm(src, opts)); }
+function gensenForm(src, opts = {}) {
   const F = ['支払金額', '給与所得控除後の金額', '所得控除の額の合計額', '源泉徴収税額', '社会保険料等の金額'];
   const p = src ? W.clone(src) : {id: 'gensen-' + W.uid().slice(0, 8), kind: '源泉徴収票', company: '', year: String(new Date().getFullYear() - 1), fields: {}, note: ''};
-  W.page('modal', pg => {
-    pg.in.innerHTML = W.head(W.bx('x', I.x, '取消'), opts.title || '源泉徴収票', '<button class="pb" data-ok>儲存</button>') + (opts.msg ? `<div class="banner ${opts.ok ? 'okb' : ''}">${esc(opts.msg)}</div>` : '') +
+  return pg => {
+    pg.in.innerHTML = W.head(W.bx('x', I.x, '取消'), opts.title || '源泉徴収票', '<button class="pb" data-ok>儲存</button>') + (opts.top ? opts.top() : '') + (opts.msg ? `<div class="banner ${opts.ok ? 'okb' : ''}">${esc(opts.msg)}</div>` : '') +
       `<div class="fc"><label class="fr"><span class="k">年分</span><input id="gy" inputmode="numeric" value="${esc(p.year)}"></label><label class="fr"><span class="k">公司</span><input id="gc" value="${esc(p.company)}"></label></div>
       <div class="fc kvs">${kvRows('fields', Object.fromEntries([...F.map(k => [k, p.fields[k] ?? '']), ...Object.entries(p.fields).filter(([k]) => !F.includes(k))]))}</div>
       <div class="sec">備註</div><div class="fc memo"><textarea id="gn" rows="2">${esc(p.note || '')}</textarea></div>${p.pdf ? `<div class="bb">${pdfLink(p)}</div>` : ''}`;
@@ -291,36 +298,105 @@ function editGensen(src, opts = {}) {
     pg.in.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => b.parentElement.remove());
     pg.in.querySelectorAll('[data-addrow]').forEach(b => b.onclick = () => { p.fields = {...readKv(pg.in, 'fields'), ['']: ''}; pg.refresh(); });
     g('[data-ok]').onclick = () => { p.year = g('#gy').value.trim(); p.company = g('#gc').value.trim(); p.note = g('#gn').value.trim(); p.fields = Object.fromEntries(Object.entries(readKv(pg.in, 'fields')).filter(([, v]) => v !== 0 || true)); p.gross = p.fields['支払金額'] || 0;
-      if (!/^\d{4}$/.test(p.year)) return W.toast('請填年分（西元，例如 2026）'); W.putSlip(p); pg.close(); U.year = p.year; W.render(); W.refreshAll(); W.toast('已儲存'); };
-  });
+      if (!/^\d{4}$/.test(p.year)) return W.toast('請填年分（西元，例如 2026）'); attachPdf(p, opts.job?.()); W.putSlip(p); pg.close(); U.year = p.year; W.render(); W.refreshAll(); W.toast('已儲存'); };
+    opts.bind?.(pg);
+  };
 }
 
-/* ---- 上傳 PDF → 保存原檔 → 照格式規則讀出數字 → 確認 ---- */
-let pdfjsP = null;
-const pdfjs = () => pdfjsP || (pdfjsP = import(new URL('vendor/pdf.min.js', location.href).href).then(m => { m.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.js', location.href).href; return m; }));
+/* ---- PDF：先解析、馬上開確認畫面；原檔在背景上傳到 Drive，儲存時補上連結 ---- */
+const PARSE_TIMEOUT = 20000;
+const pdfUrl = f => new URL('vendor/' + f, location.href).href;
+let pdfjsP = null, pdfjsTry = 0;
+const pdfjs = () => pdfjsP || (pdfjsP = import(pdfUrl('pdf.min.js') + (pdfjsTry ? `?r=${pdfjsTry}` : '')).then(m => { m.GlobalWorkerOptions.workerSrc = pdfUrl('pdf.worker.min.js'); return m; }, e => { pdfjsP = null; throw e; }));
+// 打開新增畫面時先載入 pdf.js（含 worker），選檔後就不用再等下載
+const warmPdf = () => { pdfjs().catch(() => {}); fetch(pdfUrl('pdf.worker.min.js')).catch(() => {}); };
 async function pdfItems(file) {
   const lib = await pdfjs(); const doc = await lib.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise; const pages = [];
   for (let i = 1; i <= Math.min(doc.numPages, 2); i++) pages.push((await (await doc.getPage(i)).getTextContent()).items);
   return pages;
 }
-function upload(kind) {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf';
-  inp.onchange = () => { const f = inp.files[0]; if (f) run(kind, f); }; inp.click();
+const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, ng) => setTimeout(() => ng(Object.assign(new Error('timeout'), {timeout: true})), ms))]);
+// iOS Safari：input 不在 DOM 裡時 change 可能不觸發，所以先 append 再 click
+function pickPdf(cb) {
+  document.querySelectorAll('input.pdfpick').forEach(x => x.remove());
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf'; inp.className = 'pdfpick';
+  inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+  document.body.append(inp);
+  inp.onchange = () => { const f = inp.files[0]; inp.remove(); if (f) cb(f); };
+  inp.addEventListener('cancel', () => inp.remove());
+  inp.click();
 }
-async function run(kind, file) {
-  let pdfId = null, res = null; const notes = [];
-  W.toast('讀取中…');
-  try { if (W.canFiles()) pdfId = await W.uploadFile(file, file.name, kind === 'gensen' ? '源泉徴収票' : '薪資單'); else notes.push('這個畫面不能保存原始 PDF，只存數字。'); }
-  catch (e) { notes.push('原始 PDF 沒有存到（' + (e.code || e.message || '錯誤') + '）。'); }
-  if (kind === 'gensen') return editGensen({id: 'gensen-' + W.uid().slice(0, 8), kind: '源泉徴収票', company: W.slips().at(-1)?.company || '', year: String(new Date().getFullYear() - 1), fields: {}, note: '', pdf: pdfId}, {title: '源泉徴収票', msg: '源泉徴収票請照票上手動填寫（原始 PDF 已附上）。' + notes.join(''), fresh: true});
-  try { res = window.PayslipParser.parsePayslip(await pdfItems(file)); }
-  catch (e) { res = {ok: false, reason: 'error', err: e.message}; }
-  let p, msg, ok = false;
-  if (res.ok) { const d = res.data; ok = !d.warn.length;
-    p = {id: d.kind === '賞与' ? `payslip-${d.payDate.slice(0, 7)}-bonus` : `payslip-${d.workMonth}`, kind: d.kind, company: d.company, workMonth: d.workMonth, payDate: d.payDate, title: d.title, pay: d.pay, deduct: d.deduct, attendance: d.attendance, gross: d.gross, deduction: d.deduction, net: d.net, note: d.note, pdf: pdfId};
-    msg = `已依「${d.profile}」格式讀出，請對照原始 PDF 確認後儲存。` + (d.payDateGuess ? `明細上沒有印支払日，先填 ${d.payDate}（每月 10 日，遇假日提前），不對請修改。` : '') + (d.warn.length ? ' ⚠ ' + d.warn.join('；') : '') + (notes.length ? ' ' + notes.join('') : ''); }
-  else { p = null; msg = (res.reason === 'scan' ? '這個 PDF 裡沒有文字（可能是掃描檔），請手動填寫。' : res.reason === 'unknown' ? '還沒有這種薪資單格式的讀法，請手動填寫；之後可以把這個 PDF 給我加上讀法。' : '讀取 PDF 失敗（' + (res.err || '') + '），請手動填寫。') + notes.join('');
-    p = {id: 'payslip-' + W.uid().slice(0, 8), kind: '給与', company: W.slips().at(-1)?.company || '', workMonth: '', payDate: '', pay: {}, deduct: {}, attendance: {}, gross: 0, deduction: 0, net: 0, note: '', pdf: pdfId}; }
-  editSlip(p, {title: '確認薪資單', msg, ok, fresh: true});
+// 背景上傳完成後才拿到 pdf id：儲存時已上傳完就直接帶上，還沒好就先存、上傳完再補
+function attachPdf(p, job) {
+  if (!job || !job.up) return;
+  if (job.pdfId) { p.pdf = job.pdfId; return; }
+  job.up.then(id => { if (!id) return; const c = S.ps[p.id]; if (c && !c.pdf) { c.pdf = id; W.putSlip(c); W.render(); W.refreshAll(); } });
 }
+const newSlip = (pdf, kind = '給与') => ({id: (kind === '未払い賃金' ? 'unpaid-' : 'payslip-') + W.uid().slice(0, 8), kind, title: kind === '未払い賃金' ? '未払い賃金' : '', company: W.slips().at(-1)?.company || '', workMonth: '', payDate: '', pay: {}, deduct: {}, attendance: {}, gross: 0, deduction: 0, net: 0, note: '', pdf});
+const newGensen = pdf => ({id: 'gensen-' + W.uid().slice(0, 8), kind: '源泉徴収票', company: W.slips().at(-1)?.company || '', year: String(new Date().getFullYear() - 1), fields: {}, note: '', pdf});
+function slipFromParse(res, pdf) {
+  if (res.ok) { const d = res.data;
+    return {ok: !d.warn.length, p: {id: d.kind === '賞与' ? `payslip-${d.payDate.slice(0, 7)}-bonus` : `payslip-${d.workMonth}`, kind: d.kind, company: d.company, workMonth: d.workMonth, payDate: d.payDate, title: d.title, pay: d.pay, deduct: d.deduct, attendance: d.attendance, gross: d.gross, deduction: d.deduction, net: d.net, note: d.note, pdf},
+      msg: `已依「${d.profile}」格式讀出，請對照原始 PDF 確認後儲存。` + (d.payDateGuess ? `明細上沒有印支払日，先填 ${d.payDate}（每月 10 日，遇假日提前），不對請修改。` : '') + (d.warn.length ? ' ⚠ ' + d.warn.join('；') : '')}; }
+  return {ok: false, p: newSlip(pdf), msg: res.reason === 'scan' ? '這個 PDF 裡沒有文字（可能是掃描檔），請手動填寫。' : res.reason === 'unknown' ? '還沒有這種薪資單格式的讀法，請手動填寫；之後可以把這個 PDF 給我加上讀法。' : '讀取 PDF 失敗（' + (res.err || '') + '），請手動填寫。'};
+}
+
+/* ---- 新增畫面：種類下拉＋該種類的表單；薪資單、源泉徴収票可從 PDF 讀取 ---- */
+const ADD_KINDS = [['slip', '薪資單（給与／賞与）'], ['unpaid', '未払い賃金'], ['gensen', '源泉徴収票'], ['住民税', '住民税（普通徴収）'], ['国民年金', '国民年金'], ['国民健康保険', '国民健康保険']];
+function openAdd(kind = 'slip') {
+  warmPdf();
+  const st = {kind, job: null, form: null}; let pg = null;
+  const hasPdf = () => st.kind === 'slip' || st.kind === 'gensen';
+  const ico = x => x === 'run' ? '<i class="spin" aria-hidden="true"></i>' : x === 'done' ? '<b class="green">✓</b>' : x === 'err' ? '<b class="red">✕</b>' : '<b class="sub">—</b>';
+  const progHtml = j => {
+    const up = {run: '背景上傳中，可以先確認、儲存', done: '已保存', err: `沒有存到（${esc(j.upErr || '錯誤')}），只存數字`, na: '這個畫面不能保存原檔，只存數字'}[j.upState];
+    const pr = {run: '讀取 PDF…', done: '讀取 PDF', err: '讀取 PDF 失敗', skip: '源泉徴収票請照票上手動填寫'}[j.parse];
+    return `<div class="prow2">${ico(j.parse === 'skip' ? 'na' : j.parse)}<span>${pr}<small>${esc(j.file.name)}</small></span></div>
+      <div class="prow2">${ico(j.upState === 'na' ? 'na' : j.upState)}<span>保存原檔到 Drive<small>${up}</small></span></div>
+      ${j.parse === 'err' ? `<div class="perr">${esc(j.err)}</div><div class="pbtn"><button class="pb" data-retry>重試</button><button class="pb" data-manual>改手動填</button></div>` : ''}`;
+  };
+  const top = () => `<div class="fc"><label class="fr"><span class="k">種類</span><select id="addk">${ADD_KINDS.map(([v, t]) => opt(v, t, st.kind)).join('')}</select></label></div>
+    ${hasPdf() ? `<div class="pdfbar"><button class="pb lnk" data-pdf>${I.up}<span>從 PDF 讀取</span></button></div>` : ''}
+    <div class="card pprog" id="pdfprog" ${st.job && hasPdf() ? '' : 'hidden'}>${st.job ? progHtml(st.job) : ''}</div>`;
+  const upd = () => { const el = pg.in.querySelector('#pdfprog'); if (!el || !st.job) return; el.hidden = false; el.innerHTML = progHtml(st.job); };
+  const bind = pg => {
+    pg.in.querySelector('#addk').onchange = e => { st.kind = e.target.value; st.job = null; st.form = mk(); pg.refresh(); };
+    const b = pg.in.querySelector('[data-pdf]'); if (b) b.onclick = () => pickPdf(f => readPdf(f));
+    pg.in.querySelector('#pdfprog').onclick = e => {
+      if (e.target.closest('[data-retry]')) readPdf(st.job.file, true);
+      if (e.target.closest('[data-manual]')) { st.job.parse = 'done'; st.job.err = ''; st.form = mk(null, {msg: '請照 PDF 手動填寫。'}); pg.refresh(); }
+    };
+  };
+  const mk = (data, x = {}) => { if (pg) { pg.onBlur = null; pg.in.oninput = null; } const o = {title: '新增', top, bind, job: () => st.job, fresh: true, ...x};
+    if (st.kind === 'slip') return slipForm(data || newSlip(st.job?.pdfId), {...o, kinds: ['給与', '賞与']});
+    if (st.kind === 'unpaid') return slipForm(data || newSlip(st.job?.pdfId, '未払い賃金'), {...o, kinds: ['未払い賃金']});
+    if (st.kind === 'gensen') return gensenForm(data || newGensen(st.job?.pdfId), o);
+    return selfForm(null, st.kind, o);
+  };
+  async function readPdf(file, retry) {
+    const kind = st.kind;
+    let job = st.job;
+    if (!retry || !job || job.file !== file) {
+      job = st.job = {file, parse: 'run', upState: 'na', up: null, pdfId: null, err: '', n: 0};
+      if (W.canFiles()) { job.upState = 'run';
+        job.up = Promise.resolve().then(() => W.uploadFile(file, file.name, kind === 'gensen' ? '源泉徴収票' : '薪資單'))
+          .then(id => { job.pdfId = id; job.upState = 'done'; upd(); return id; }, e => { job.upState = 'err'; job.upErr = e.code || e.message || '錯誤'; upd(); return null; }); }
+    } else { job.parse = 'run'; job.err = ''; if (pdfjsP && job.timedOut) { pdfjsP = null; pdfjsTry++; } }
+    const n = ++job.n; upd();
+    if (kind === 'gensen') { job.parse = 'skip'; st.form = mk(null, {msg: '源泉徴収票請照票上手動填寫，原始 PDF 會一起附上。'}); pg.refresh(); return; }
+    let res;
+    try { res = window.PayslipParser.parsePayslip(await withTimeout(pdfItems(file), PARSE_TIMEOUT)); }
+    catch (e) {
+      if (st.job !== job || job.n !== n) return;
+      if (e.timeout) { job.timedOut = true; job.err = `讀取超過 ${PARSE_TIMEOUT / 1000} 秒沒有回應。可以重試，或改手動填寫（原檔仍會在背景保存）。`; }
+      else job.err = '讀不出這個 PDF（' + (e.message || '錯誤') + '）。可以重試，或改手動填寫。';
+      job.parse = 'err'; upd(); return; }
+    if (st.job !== job || job.n !== n || st.kind !== kind) return;
+    const r = slipFromParse(res, job.pdfId);
+    job.parse = 'done'; st.form = mk(r.p, {msg: r.msg, ok: r.ok}); pg.refresh();
+  }
+  st.form = mk();
+  pg = W.page('modal', p => st.form(p));
+}
+
 }
