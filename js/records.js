@@ -2,7 +2,43 @@
 'use strict';
 {
 const {S, I, esc, yen} = W;
-const R = W.R = {mk: null, cur: 'JPY', q: '', sy: null, scur: 'JPY', skind: 0};
+const R = W.R = {mk: null, cur: 'JPY', q: '', sy: null, scur: 'JPY', skind: 0, kind: 'all', sel: null};
+
+/* ---- 收支紀錄的圓餅圖（依大類別；沒有大類別用類別） ---- */
+const groupOf = r => r.p || r.c;   // 要改成依類別：r => r.c
+// 分類配色（dataviz 預設色盤的深色版，已用 validate_palette 對 #1c1c1e 驗過）；「其他」用中性灰
+const PIE_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'], PIE_OTHER = '#8e8e93';
+const PIE_MIN = 0.03, PIE_MAX = 8;
+function pieData(V, kind, cur) {
+  const by = {}; for (const r of V) { const g = groupOf(r); by[g] = (by[g] || 0) + r.a; }
+  const total = Object.values(by).reduce((s, v) => s + v, 0); if (!total) return null;
+  const all = Object.entries(by).map(([g, v]) => ({g, v})).sort((a, b) => b.v - a.v || (a.g < b.g ? -1 : 1));
+  let keep = all.filter(x => x.v / total >= PIE_MIN), rest = all.filter(x => x.v / total < PIE_MIN);
+  const cap = rest.length || keep.length > PIE_MAX ? PIE_MAX - 1 : PIE_MAX;
+  if (keep.length > cap) { rest = [...keep.slice(cap), ...rest]; keep = keep.slice(0, cap); }
+  // 顏色跟著類別走（依全部紀錄的排名固定），不跟著當月排名變
+  const rank = {}; S.recs.filter(r => r.t === kind && r.cur === cur).forEach(r => { const g = groupOf(r); rank[g] = (rank[g] || 0) + r.a; });
+  const order = Object.keys(rank).sort((a, b) => rank[b] - rank[a]), used = new Set(), sl = [];
+  for (const x of keep) { const gi = order.indexOf(x.g); let c = gi >= 0 && gi < PIE_COLORS.length && !used.has(PIE_COLORS[gi]) ? PIE_COLORS[gi] : null; sl.push({...x, c}); if (c) used.add(c); }
+  for (const x of sl) if (!x.c) { x.c = PIE_COLORS.find(c => !used.has(c)); used.add(x.c); }
+  if (rest.length) sl.push({g: '其他', v: rest.reduce((s, x) => s + x.v, 0), c: PIE_OTHER, members: rest.map(x => x.g)});
+  return {total, sl};
+}
+const pct = (v, t) => { const p = v / t * 100; return (p < 10 ? p.toFixed(1) : Math.round(p)) + '%'; };
+function pieSvg(P, cur) {
+  const S0 = 220, c = S0 / 2, ro = 88, ri = 56, POP = 9; let a0 = -Math.PI / 2, h = '';
+  const pt = (r, a) => `${(c + r * Math.cos(a)).toFixed(2)} ${(c + r * Math.sin(a)).toFixed(2)}`;
+  P.sl.forEach((x, i) => {
+    const a1 = a0 + x.v / P.total * Math.PI * 2, mid = (a0 + a1) / 2, big = a1 - a0 > Math.PI ? 1 : 0;
+    const d = a1 - a0 >= Math.PI * 2 - 1e-6
+      ? `M ${pt(ro, a0)} A ${ro} ${ro} 0 1 1 ${pt(ro, a0 + Math.PI)} A ${ro} ${ro} 0 1 1 ${pt(ro, a0)} M ${pt(ri, a0)} A ${ri} ${ri} 0 1 0 ${pt(ri, a0 + Math.PI)} A ${ri} ${ri} 0 1 0 ${pt(ri, a0)} Z`
+      : `M ${pt(ro, a0)} A ${ro} ${ro} 0 ${big} 1 ${pt(ro, a1)} L ${pt(ri, a1)} A ${ri} ${ri} 0 ${big} 0 ${pt(ri, a0)} Z`;
+    const lab = `${x.g} ${W.CURSYM[cur] || ''}${W.amt(x.v, cur)}，${pct(x.v, P.total)}`;
+    h += `<path class="slice" d="${d}" fill="${x.c}" fill-rule="evenodd" data-pk="${esc(x.g)}" style="--dx:${(Math.cos(mid) * POP).toFixed(2)}px;--dy:${(Math.sin(mid) * POP).toFixed(2)}px" tabindex="0" role="button" aria-pressed="false" aria-label="${esc(lab)}"><title>${esc(lab)}</title></path>`;
+    a0 = a1; });
+  return `<svg class="pie" viewBox="0 0 ${S0} ${S0}" role="group" aria-label="依類別的圓餅圖">${h}<g class="pc" aria-live="polite"><text class="pc1" x="${c}" y="${c - 16}"></text><text class="pc2" x="${c}" y="${c + 8}"></text><text class="pc3" x="${c}" y="${c + 28}"></text></g></svg>`;
+}
+
 const CURS = [['JPY', '日圓'], ['TWD', '台幣'], ['USD', '美元']];
 const amt = r => `${r.cur !== 'JPY' ? `<small>${W.CURSYM[r.cur] || r.cur}</small>` : ''}${W.amt(r.a, r.cur)}`;
 const row = (r, date) => `<div class="row" data-r="${esc(r.id)}" role="button" tabindex="0"><div class="mid"><div class="t1">${esc(r.c)}${r.p ? `<span class="sub" style="font-size:13px"> ${esc(r.p)}</span>` : ''}</div>
@@ -23,21 +59,45 @@ W.renderRecords = () => {
   if (!R.mk) R.mk = W.monthKey(W.today());
   const [a, b] = W.monthRange(R.mk); const L = S.recs.filter(r => r.d >= a && r.d <= b); const tot = totals(L);
   const curs = CURS.filter(([c]) => c === 'JPY' || tot[c]); if (!curs.some(([c]) => c === R.cur)) R.cur = 'JPY';
-  const V = L.filter(r => r.cur === R.cur);
+  const V0 = L.filter(r => r.cur === R.cur), kind = R.kind === 'all' ? null : +R.kind;
+  const V = kind == null ? V0 : V0.filter(r => r.t === kind);
+  const P = kind == null ? null : pieData(V, kind, R.cur);
+  if (R.sel && !(P && P.sl.some(x => x.g === R.sel))) R.sel = null;
   let h = `<div class="top"><span class="sp"></span><button class="cb" data-s aria-label="搜尋">${I.search}</button><span class="t">收支紀錄</span></div>
     <div class="pnav"><button class="ar" data-m="-1" aria-label="上個月">‹</button><button class="lb" data-today>${R.mk.slice(0, 4)}年${+R.mk.slice(4)}月</button><button class="ar" data-m="1" aria-label="下個月">›</button></div>
     <div class="sub" style="text-align:center;font-size:12px;margin:-6px 0 8px">${W.md(a)}〜${W.md(b)}・${L.length} 筆</div>
-    ${curs.length > 1 ? `<div style="display:flex;justify-content:center;padding-bottom:10px">${W.seg('cur', curs, R.cur)}</div>` : ''}${totHtml(tot, R.cur)}`;
-  const byD = {}; for (const r of V) (byD[r.d] || (byD[r.d] = [])).push(r);
-  const days = Object.keys(byD).sort().reverse();
-  if (!days.length) h += '<div class="empty">這個月沒有紀錄</div>';
-  for (const d of days) { const x = byD[d]; const e = x.filter(r => !r.t).reduce((s, r) => s + r.a, 0), i = x.filter(r => r.t).reduce((s, r) => s + r.a, 0);
-    h += `<div class="dh"><b>${W.md(d)}（${W.wd(d)}）</b><span>${e ? '支出 ' + W.amt(e, R.cur) : ''}${e && i ? '　' : ''}${i ? '收入 ' + W.amt(i, R.cur) : ''}</span></div><div class="list">${x.map(r => row(r)).join('')}</div>`; }
+    ${curs.length > 1 ? `<div style="display:flex;justify-content:center;padding-bottom:10px">${W.seg('cur', curs, R.cur)}</div>` : ''}${totHtml(tot, R.cur)}
+    <div class="segc kseg" role="tablist" aria-label="收支">${[['all', '全部'], ['0', '支出'], ['1', '收入']].map(([k, t]) => `<button role="tab" data-kind="${k}" class="${String(R.kind) === k ? 'on' : ''}" aria-selected="${String(R.kind) === k}">${t}</button>`).join('')}</div>`;
+  if (P) h += `<div class="card piec"><div class="piew">${pieSvg(P, R.cur)}</div><div class="plg" role="list">${P.sl.map(x => `<button class="pli" role="listitem" data-pk="${esc(x.g)}" aria-pressed="false"><i style="background:${x.c}"></i><span class="pn">${esc(x.g)}</span><span class="pv num">${W.amt(x.v, R.cur)}</span><span class="pp num">${pct(x.v, P.total)}</span></button>`).join('')}</div></div>`;
+  h += '<div id="reclist"></div>';
   const app = W.$('#app'); app.innerHTML = h;
-  app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { R.mk = W.shiftKey(R.mk, +x.dataset.m); W.render(); });
-  app.querySelector('[data-today]').onclick = () => { R.mk = W.monthKey(W.today()); W.render(); };
-  app.querySelectorAll('[data-cur]').forEach(x => x.onclick = () => { R.cur = x.dataset.cur; W.render(); });
-  app.querySelector('[data-s]').onclick = openSearch; bindRows(app);
+  const drawList = () => {
+    const x0 = P && R.sel ? P.sl.find(x => x.g === R.sel) : null, inSel = x0 ? (x0.members ? new Set(x0.members) : new Set([x0.g])) : null;
+    const Vs = inSel ? V.filter(r => inSel.has(groupOf(r))) : V;
+    let o = x0 ? `<div class="onlyc"><button class="pill only" data-unsel>只看：${esc(x0.g)} <span aria-hidden="true">✕</span><span class="vh">取消篩選</span></button></div>` : '';
+    const byD = {}; for (const r of Vs) (byD[r.d] || (byD[r.d] = [])).push(r);
+    const days = Object.keys(byD).sort().reverse();
+    if (!days.length) o += `<div class="empty">這個月沒有${kind == null ? '' : kind ? '收入' : '支出'}紀錄</div>`;
+    for (const d of days) { const x = byD[d]; const e = x.filter(r => !r.t).reduce((s, r) => s + r.a, 0), i = x.filter(r => r.t).reduce((s, r) => s + r.a, 0);
+      o += `<div class="dh"><b>${W.md(d)}（${W.wd(d)}）</b><span>${e ? '支出 ' + W.amt(e, R.cur) : ''}${e && i ? '　' : ''}${i ? '收入 ' + W.amt(i, R.cur) : ''}</span></div><div class="list">${x.map(r => row(r)).join('')}</div>`; }
+    const box = app.querySelector('#reclist'); box.innerHTML = o; bindRows(box);
+    const u = box.querySelector('[data-unsel]'); if (u) u.onclick = () => select(null);
+  };
+  const setCenter = () => { if (!P) return; const x = R.sel ? P.sl.find(y => y.g === R.sel) : null, c = app.querySelector('.pie .pc');
+    c.querySelector('.pc1').textContent = x ? (x.g.length > 7 ? x.g.slice(0, 6) + '…' : x.g) : (kind ? '收入合計' : '支出合計');
+    c.querySelector('.pc2').textContent = (W.CURSYM[R.cur] || '') + W.amt(x ? x.v : P.total, R.cur);
+    c.querySelector('.pc3').textContent = x ? pct(x.v, P.total) : `${P.sl.length} 類`;
+    app.querySelectorAll('[data-pk]').forEach(el => { const on = el.dataset.pk === R.sel; el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); });
+    app.querySelector('.pie').classList.toggle('has', !!x); };
+  const select = g => { R.sel = g && g !== R.sel ? g : null; setCenter(); drawList(); };
+  app.querySelectorAll('[data-pk]').forEach(el => { el.onclick = () => select(el.dataset.pk);
+    if (el.tagName === 'path') el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(el.dataset.pk); } }; });
+  setCenter(); drawList();
+  app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { R.mk = W.shiftKey(R.mk, +x.dataset.m); R.sel = null; W.render(); });
+  app.querySelector('[data-today]').onclick = () => { R.mk = W.monthKey(W.today()); R.sel = null; W.render(); };
+  app.querySelectorAll('[data-cur]').forEach(x => x.onclick = () => { R.cur = x.dataset.cur; R.sel = null; W.render(); });
+  app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => { R.kind = x.dataset.kind === 'all' ? 'all' : +x.dataset.kind; R.sel = null; W.render(); });
+  app.querySelector('[data-s]').onclick = openSearch;
 };
 function openSearch() {
   W.page('push', pg => {
