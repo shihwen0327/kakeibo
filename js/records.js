@@ -2,7 +2,7 @@
 'use strict';
 {
 const {S, I, esc, yen} = W;
-const R = W.R = {mk: null, cur: 'JPY', q: '', sy: null, scur: 'JPY', skind: 0, kind: 'all', sel: null};
+const R = W.R = {mk: null, cur: 'JPY', q: '', sy: null, scur: 'JPY', skind: 0, kind: 'all', sel: null, sopen: new Set()};   // sopen：每月彙總展開的大類別
 
 /* ---- 收支紀錄的圓餅圖（依大類別；沒有大類別用類別） ---- */
 const groupOf = r => r.p || r.c;   // 要改成依類別：r => r.c
@@ -128,16 +128,27 @@ W.renderSummary = () => {
     <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding-bottom:10px">${W.seg('kind', [[0, '支出'], [1, '收入']], R.skind)}${curs.length > 1 ? W.seg('scur', curs, R.scur) : ''}</div>
     <div class="g3"><div><small>全年${R.skind ? '收入' : '支出'}</small><b class="${R.skind ? 'green' : 'red'}">${W.amt(total, R.scur)}</b></div><div><small>月平均（${nonEmpty} 個月）</small><b>${W.amt(total / nonEmpty, R.scur)}</b></div><div><small>筆數</small><b>${L.length}</b></div></div>
     <div class="card"><div class="fig" id="sumFig" style="height:200px"></div></div>
-    <div class="note" style="padding:4px 16px 8px">${S.meta.settings.monthStart === 1 ? '月份＝日曆月' : `月份＝每月 ${S.meta.settings.monthStart} 日到下個月 ${S.meta.settings.monthStart - 1} 日`}。點金額可以看明細。</div>
+    <div class="note snote"><span>${S.meta.settings.monthStart === 1 ? '月份＝日曆月' : `月份＝每月 ${S.meta.settings.monthStart} 日到下個月 ${S.meta.settings.monthStart - 1} 日`}。點金額可以看明細。</span>${groups.some(G => G.par) ? `<button class="lk" data-sall></button>` : ''}</div>
     <div class="scroll"><table class="tbl mt sum"><thead><tr><th class="st">類別</th>${ks.map(k => `<th class="n">${+k.slice(4)}月</th>`).join('')}<th class="n">合計</th><th class="n">月平均</th></tr></thead><tbody>`;
   for (const G of groups) {
-    h += `<tr class="${G.par ? 'pr' : ''}"><td class="st">${esc(G.g)}</td>${ks.map(k => `<td class="n" data-cell="${esc(G.g)}||${k}">${f(G.m[k])}</td>`).join('')}<td class="n"><b>${f(G.t)}</b></td><td class="n">${f(G.t / nonEmpty)}</td></tr>`;
-    if (G.par) for (const c of G.cats) h += `<tr class="cr"><td class="st">　${esc(c.c)}</td>${ks.map(k => `<td class="n" data-cell="${esc(G.g)}|${esc(c.c)}|${k}">${f(c.m[k])}</td>`).join('')}<td class="n">${f(c.t)}</td><td class="n">${f(c.t / nonEmpty)}</td></tr>`;
+    const op = R.sopen.has(G.g);   // 有細項的大類別可以點名稱展開／收起
+    h += `<tr class="${G.par ? 'pr' : ''}"><td class="st${G.par ? ' tgl' : ''}"${G.par ? ` data-tgl="${esc(G.g)}" role="button" tabindex="0" aria-expanded="${op}"` : ''}><span class="ar2" aria-hidden="true">${G.par ? (op ? '▾' : '▸') : ''}</span>${esc(G.g)}</td>${ks.map(k => `<td class="n" data-cell="${esc(G.g)}||${k}">${f(G.m[k])}</td>`).join('')}<td class="n"><b>${f(G.t)}</b></td><td class="n">${f(G.t / nonEmpty)}</td></tr>`;
+    if (G.par) for (const c of G.cats) h += `<tr class="cr" data-g="${esc(G.g)}"${op ? '' : ' hidden'}><td class="st"><span class="ar2"></span>${esc(c.c)}</td>${ks.map(k => `<td class="n" data-cell="${esc(G.g)}|${esc(c.c)}|${k}">${f(c.m[k])}</td>`).join('')}<td class="n">${f(c.t)}</td><td class="n">${f(c.t / nonEmpty)}</td></tr>`;
   }
   if (!groups.length) h += `<tr><td colspan="15" class="empty" style="padding:40px">這一年沒有紀錄</td></tr>`;
   h += `</tbody><tfoot><tr><td class="st">合計</td>${ks.map(k => `<td class="n">${f(colTot(k))}</td>`).join('')}<td class="n">${f(total)}</td><td class="n">${f(total / nonEmpty)}</td></tr></tfoot></table></div><div style="height:20px"></div>`;
   const app = W.$('#app'); app.innerHTML = h;
   W.barChart(app.querySelector('#sumFig'), ks.map(k => `${+k.slice(4)}月`), [{name: R.skind ? '收入' : '支出', color: R.skind ? '#4cc760' : '#e8493c', vals: ks.map(colTot)}]);
+  // 展開／收起只切換 DOM（不整頁重畫，表格橫向捲動位置不會跳回最左邊）
+  const pars = groups.filter(G => G.par).map(G => G.g);
+  const setOpen = (g, on) => { if (on) R.sopen.add(g); else R.sopen.delete(g);
+    app.querySelectorAll('tr.cr[data-g]').forEach(tr => { if (tr.dataset.g === g) tr.hidden = !on; });
+    const td = [...app.querySelectorAll('[data-tgl]')].find(x => x.dataset.tgl === g); if (td) { td.querySelector('.ar2').textContent = on ? '▾' : '▸'; td.setAttribute('aria-expanded', on); } };
+  const sall = app.querySelector('[data-sall]'), allOpen = () => pars.every(g => R.sopen.has(g));
+  const label = () => { if (sall) sall.textContent = allOpen() ? '全部收合' : '全部展開'; }; label();
+  if (sall) sall.onclick = () => { const on = !allOpen(); pars.forEach(g => setOpen(g, on)); label(); };
+  app.querySelectorAll('[data-tgl]').forEach(td => { const go = () => { setOpen(td.dataset.tgl, !R.sopen.has(td.dataset.tgl)); label(); };
+    td.onclick = go; td.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
   app.querySelectorAll('[data-y]').forEach(x => x.onclick = () => { if (x.dataset.y) { R.sy = x.dataset.y; W.render(); } });
   app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => { R.skind = +x.dataset.kind; W.render(); });
   app.querySelectorAll('[data-scur]').forEach(x => x.onclick = () => { R.scur = x.dataset.scur; W.render(); });

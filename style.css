@@ -264,7 +264,15 @@ textarea{resize:none}
 .tbl.mt tfoot td{font-weight:700;border-top:1px solid #48484a;background:#141416}
 .tbl.mt .co{font-size:11px;color:var(--sub);max-width:9em;overflow:hidden;text-overflow:ellipsis}
 .tbl.sum{min-width:1100px}.tbl.sum .st{position:sticky;left:0;background:#000;z-index:1;min-width:110px;max-width:130px;overflow:hidden;text-overflow:ellipsis}
-.tbl.sum tbody tr:nth-child(odd) .st{background:#0e0e10}.tbl.sum tr.pr td{font-weight:700}.tbl.sum tr.cr td{color:#c7c7cc;font-size:14px}
+/* 每月彙總：大類別列＋可收起的細項列（細項列會隱藏，所以不用奇偶條紋，改用底色分層） */
+.tbl.sum tbody tr,.tbl.sum tbody tr:nth-child(odd){background:none;cursor:default}
+.tbl.sum tbody td,.tbl.sum tbody td.st{background:#111113}
+.tbl.sum tr.pr td{font-weight:700}
+.tbl.sum tbody tr.cr td,.tbl.sum tbody tr.cr td.st{background:#060607;color:var(--sub);font-size:14px}
+.tbl.sum tr.cr td.st{padding-left:20px}
+.tbl.sum td.tgl{cursor:pointer}.tbl.sum td.tgl:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.tbl.sum .ar2{display:inline-block;width:14px;flex:none;color:var(--sub);font-weight:400}
+.snote{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 16px 8px}.snote .lk{font-size:13px;flex:none}
 .tbl.sum td.tap{cursor:pointer;text-decoration:underline dotted #636366;text-underline-offset:3px}.tbl.sum tfoot .st{background:#141416}
 .tagb{font-size:11px;background:#3a2f12;color:#f3c537;border-radius:6px;padding:1px 6px}
 .pill{background:#2c2c2e;color:#d1d1d6}
