@@ -57,12 +57,12 @@ function docBackend(kind, db, uidv) {
   };
 }
 function gasBackend(cfg) {
-  let chain = Promise.resolve(), pending = 0;
+  let chain = Promise.resolve(), pending = 0, muts = 0;
   const call = async (action, payload = {}) => {
     const res = await fetch(cfg.url, {method: 'POST', body: JSON.stringify({token: cfg.token, action, ...payload})});
     if (!res.ok) throw new Error('伺服器回應 ' + res.status); const j = await res.json(); if (!j.ok) throw new Error(j.error || '伺服器錯誤'); return j;
   };
-  const queue = (action, payload) => { pending++; chain = chain.then(() => call(action, payload)).catch(e => { W.toast?.('同步到 Google 試算表失敗：' + e.message); }).finally(() => pending--); return chain; };
+  const queue = (action, payload) => { pending++; muts++; W.snapSave(); chain = chain.then(() => call(action, payload)).catch(e => { W.toast?.('同步到 Google 試算表失敗：' + e.message); }).finally(() => pending--); return chain; };
   const chunks = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
   return {kind: 'gas', call,
     async load() { const j = await call('load'); if (!j.meta) return null; return {meta: j.meta, slips: j.slips, recs: j.recs}; },
@@ -70,10 +70,10 @@ function gasBackend(cfg) {
     delRecs(keys, ids) { if (ids.length) queue('delRecs', {ids}); },
     putSlip(p) { queue('putSlip', {slip: p}); }, delSlip(id) { queue('delSlip', {id}); }, putMeta() { queue('putMeta', {meta: S.meta}); },
     async seedAll(recKeys, prog) { const recs = S.recs; const cs = chunks(recs, 800); let i = 0; const n = cs.length + 2;
-      await call('putSlips', {slips: Object.values(S.ps)}); prog(++i, n); for (const c of cs) { await call('putRecs', {recs: c}); prog(++i, n); } await call('putMeta', {meta: S.meta}); prog(++i, n); },
+      await call('putSlips', {slips: Object.values(S.ps)}); prog(++i, n); for (const c of cs) { await call('putRecs', {recs: c}); prog(++i, n); } await call('putMeta', {meta: S.meta}); prog(++i, n); W.snapSave(); },
     async saveFile(blob, name, folder) { const b64 = await new Promise((ok, ng) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ng; fr.readAsDataURL(blob); });
       const j = await call('saveFile', {name, folder, mime: blob.type || 'application/octet-stream', base64: b64}); return 'gd:' + j.id; },
-    async flush() { await chain; }, busy: () => pending > 0
+    async flush() { await chain; }, busy: () => pending > 0, muts: () => muts, key: 'snap:' + cfg.url
   };
 }
 const Store = W.Store = {mode: 'local', be: null, assets: null, dl: null, inClaude: false,
@@ -124,6 +124,25 @@ W.saveMeta = () => Store.be.putMeta();
 W.putSlip = p => { S.ps[p.id] = p; Store.be.putSlip(p); };
 W.delSlip = id => { delete S.ps[id]; Store.be.delSlip(id); };
 W.flush = () => Store.be.flush();
+
+/* ---- 開啟加速：上次的資料在這台裝置留一份（IndexedDB），下次打開先直接顯示，再在背景跟 Google 試算表同步 ---- */
+const Snap = W.Snap = (() => {
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((ok, ng) => { const r = indexedDB.open('wen-kakeibo', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); }));
+  const tx = async (mode, f) => { const d = await db(); return new Promise((ok, ng) => { const t = d.transaction('kv', mode), r = f(t.objectStore('kv'));
+    t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => ng(t.error); }); };
+  const timeout = (pr, ms) => Promise.race([pr, new Promise(ok => setTimeout(() => ok(null), ms))]);
+  return {
+    get: key => timeout(tx('readonly', st => st.get(key)).catch(() => null), 1500),   // 讀不到（私密模式、IndexedDB 卡住）就當沒有，照原本從網路載入
+    put: (key, v) => tx('readwrite', st => st.put(v, key)).catch(() => {}),
+    del: key => tx('readwrite', st => st.delete(key)).catch(() => {})
+  };
+})();
+let snapT = 0;
+W.snapData = () => ({meta: S.meta, slips: Object.values(S.ps), recs: S.recs});
+W.snapSave = (now) => { const k = Store.be && Store.be.key; if (!k || !S.meta) return; clearTimeout(snapT);
+  const save = () => Snap.put(k, {...W.snapData(), at: Date.now()}); if (now) return save(); snapT = setTimeout(save, 800); };
 
 /* ---- CSV ---- */
 function parseCsv(text) {

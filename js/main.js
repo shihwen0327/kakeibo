@@ -89,16 +89,40 @@ async function welcome() {
   W.$('#emp').onclick = () => run(() => W.importBackup({app: 'wen-kakeibo', slips: [], recs: []}, prog));
 }
 function start() { W.transition(() => { W.resetFx(); W.$('#tabs').hidden = false; W.render(); }); }   // 從歡迎畫面／載入完成進入 App：瞬間換，圖表、數字重播
+async function prep() {   // 每次拿到伺服器資料後做的一次性整理（已做過的會直接跳過）
+  try { await W.seedUpdate(); } catch (e) {}
+  try { if (W.purgeOnce()) await W.flush(); } catch (e) { console.error("purge", e); }
+}
 async function boot2() {
+  // 有上次留在這台裝置的資料 → 馬上顯示，不等 Google 試算表（Apps Script 冷啟動常要好幾秒），背景再同步
+  const key = W.Store.be.key, snap = key ? await W.Snap.get(key) : null;
+  if (snap && snap.meta) { W.setData(snap); start(); W.refresh(); return; }
   let d = null;
   try { d = await W.Store.be.load(); }
   catch (e) { W.$('#app').innerHTML = `<div class="loading"><div><p>讀取資料失敗：${esc(e.message || e.code || '')}</p><p class="note">請確認網路後重新整理。</p>${W.Store.mode === 'gas' ? '<button class="pb" id="rc">檢查連線設定</button>' : ''}</div></div>`; const rc = W.$('#rc'); if (rc) rc.onclick = () => W.openConnect(true); return; }
   if (W.Store.mode === 'local') S.offline = W.Store.inClaude ? '沒有連到 Claude 的資料庫（未登入或預覽模式），資料只存在這台裝置的瀏覽器。' : '目前只存在這台裝置。到「資料 → 儲存位置」可以連到 Google 試算表。';
   if (!d) return welcome();
   W.setData(d);
-  try { await W.seedUpdate(); } catch (e) {}
-  try { if (W.purgeOnce()) await W.flush(); } catch (e) { console.error("purge", e); }
+  await prep(); W.snapSave(true);
   start();
 }
+// 背景跟 Google 試算表同步：資料有變才安靜地換掉有變的區塊；同步期間自己有新增／修改就以這台的為準（已在送往試算表的路上）
+let refreshing = null;
+const idle = () => new Promise(ok => { const f = () => W.stack.length ? setTimeout(f, 800) : ok(); f(); });   // 有開著的頁面／視窗就等關掉再換資料
+W.refresh = () => refreshing || (refreshing = (async () => {
+  const be = W.Store.be; if (!be || !be.key) return;
+  try {
+    const m0 = be.muts(), d = await be.load(); if (!d) return;
+    await idle(); if (be !== W.Store.be || be.muts() !== m0 || be.busy()) return;
+    const before = JSON.stringify(W.snapData()); W.setData(d); await prep();
+    if (JSON.stringify(W.snapData()) !== before) W.render({patch: true});
+    W.snapSave(true); W.lastSync = Date.now();
+  } catch (e) { W.toast('目前連不到 Google 試算表，先顯示上次的資料'); }
+  finally { refreshing = null; }
+})());
+// 放到背景一段時間後再回來（iOS 常常沒有重新開啟、只是恢復）→ 也在背景同步一次
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 5 * 60e3 && S.meta) W.refresh(); });
 (async () => { await W.Store.init(); if (W.Store.mode === 'setup') return W.openConnect(false); boot2(); })();
 }
