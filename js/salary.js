@@ -334,11 +334,18 @@ function attachPdf(p, job) {
 }
 const newSlip = (pdf, kind = '給与') => ({id: (kind === '未払い賃金' ? 'unpaid-' : 'payslip-') + W.uid().slice(0, 8), kind, title: kind === '未払い賃金' ? '未払い賃金' : '', company: W.slips().at(-1)?.company || '', workMonth: '', payDate: '', pay: {}, deduct: {}, attendance: {}, gross: 0, deduction: 0, net: 0, note: '', pdf});
 const newGensen = pdf => ({id: 'gensen-' + W.uid().slice(0, 8), kind: '源泉徴収票', company: W.slips().at(-1)?.company || '', year: String(new Date().getFullYear() - 1), fields: {}, note: '', pdf});
+// PDF 上的公司名稱對到已經在用的名稱（例：「株式会社西武・プリンス…」→「箱根園（西武・プリンスホテルズワールドワイド）」）
+function knownCompany(name, text) {
+  const T = String(text || '').replace(/\s+/g, ''), N = String(name || '').replace(/\s+/g, '');
+  const cos = [...new Set(Object.values(S.ps).map(p => p.company).filter(Boolean))];
+  const parts = c => c.split(/[（）()・]/).map(x => x.replace(/株式会社|有限会社|合同会社|\s+/g, '')).filter(x => x.length >= 3);
+  return cos.find(c => parts(c).some(x => N.includes(x) || N && x.includes(N.replace(/株式会社|有限会社|合同会社/g, '')))) || cos.find(c => parts(c).some(x => T.includes(x))) || name;
+}
 function slipFromParse(res, pdf) {
-  if (res.ok) { const d = res.data;
-    return {ok: !d.warn.length, p: {id: d.kind === '賞与' ? `payslip-${d.payDate.slice(0, 7)}-bonus` : `payslip-${d.workMonth}`, kind: d.kind, company: d.company, workMonth: d.workMonth, payDate: d.payDate, title: d.title, pay: d.pay, deduct: d.deduct, attendance: d.attendance, gross: d.gross, deduction: d.deduction, net: d.net, note: d.note, pdf},
-      msg: `已依「${d.profile}」格式讀出，請對照原始 PDF 確認後儲存。` + (d.payDateGuess ? `明細上沒有印支払日，先填 ${d.payDate}（每月 10 日，遇假日提前），不對請修改。` : '') + (d.warn.length ? ' ⚠ ' + d.warn.join('；') : '')}; }
-  return {ok: false, p: newSlip(pdf), msg: res.reason === 'scan' ? '這個 PDF 裡沒有文字（可能是掃描檔），請手動填寫。' : res.reason === 'unknown' ? '還沒有這種薪資單格式的讀法，請手動填寫；之後可以把這個 PDF 給我加上讀法。' : '讀取 PDF 失敗（' + (res.err || '') + '），請手動填寫。'};
+  if (res.ok) { const d = res.data; d.company = knownCompany(d.company, res.text);
+    return {ok: !d.warn.length, p: {id: d.kind === '賞与' ? (d.payDate ? `payslip-${d.payDate.slice(0, 7)}-bonus` : 'payslip-' + W.uid().slice(0, 8)) : d.workMonth ? `payslip-${d.workMonth}` : 'payslip-' + W.uid().slice(0, 8), kind: d.kind, company: d.company, workMonth: d.workMonth, payDate: d.payDate, title: d.title, pay: d.pay, deduct: d.deduct, attendance: d.attendance, gross: d.gross, deduction: d.deduction, net: d.net, note: d.note, pdf},
+      msg: `已依「${d.profile}」格式讀出，請對照原始 PDF 確認後儲存。` + (d.payDateGuess ? `明細上沒有印支払日，先填 ${d.payDate}（每月 10 日，遇假日提前），不對請修改。` : '') + (!d.payDate ? '明細上沒讀到支払日，請補上。' : '') + (d.workGuess ? '沒讀到勤務月，先用支払日的前一個月，不對請修改。' : '') + (d.warn.length ? ' ⚠ ' + d.warn.join('；') : '')}; }
+  return {ok: false, p: newSlip(pdf), msg: res.reason === 'gensen' ? '這份看起來是源泉徴収票：請把上面的種類改成「源泉徴収票」再讀一次。' : res.reason === 'scan' ? '這個 PDF 裡沒有文字（掃描檔、或是 Print to PDF 把字轉成線條），沒辦法自動讀，請手動填寫。' : res.reason === 'unknown' ? '這份 PDF 讀不出支給、控除的項目，請手動填寫；可以把這個 PDF 給我看看是哪裡讀不到。' : '讀取 PDF 失敗（' + (res.err || '') + '），請手動填寫。'};
 }
 
 /* ---- 新增畫面：種類下拉＋該種類的表單；薪資單、源泉徴収票可從 PDF 讀取 ---- */
@@ -350,8 +357,8 @@ function openAdd(kind = 'slip') {
   const ico = x => x === 'run' ? '<i class="spin" aria-hidden="true"></i>' : x === 'done' ? '<b class="green">✓</b>' : x === 'err' ? '<b class="red">✕</b>' : '<b class="sub">—</b>';
   const progHtml = j => {
     const up = {run: '背景上傳中，可以先確認、儲存', done: '已保存', err: `沒有存到（${esc(j.upErr || '錯誤')}），只存數字`, na: '這個畫面不能保存原檔，只存數字'}[j.upState];
-    const pr = {run: '讀取 PDF…', done: '讀取 PDF', err: '讀取 PDF 失敗', skip: '源泉徴収票請照票上手動填寫'}[j.parse];
-    return `<div class="prow2">${ico(j.parse === 'skip' ? 'na' : j.parse)}<span>${pr}<small>${esc(j.file.name)}</small></span></div>
+    const pr = {run: '讀取 PDF…', done: '讀取 PDF', err: '讀取 PDF 失敗'}[j.parse];
+    return `<div class="prow2">${ico(j.parse)}<span>${pr}<small>${esc(j.file.name)}</small></span></div>
       <div class="prow2">${ico(j.upState === 'na' ? 'na' : j.upState)}<span>保存原檔到 Drive<small>${up}</small></span></div>
       ${j.parse === 'err' ? `<div class="perr">${esc(j.err)}</div><div class="pbtn"><button class="pb" data-retry>重試</button><button class="pb" data-manual>改手動填</button></div>` : ''}`;
   };
@@ -383,15 +390,19 @@ function openAdd(kind = 'slip') {
           .then(id => { job.pdfId = id; job.upState = 'done'; upd(); return id; }, e => { job.upState = 'err'; job.upErr = e.code || e.message || '錯誤'; upd(); return null; }); }
     } else { job.parse = 'run'; job.err = ''; if (pdfjsP && job.timedOut) { pdfjsP = null; pdfjsTry++; } }
     const n = ++job.n; upd();
-    if (kind === 'gensen') { job.parse = 'skip'; st.form = mk(null, {msg: '源泉徴収票請照票上手動填寫，原始 PDF 會一起附上。'}); pg.refresh(); return; }
     let res;
-    try { res = window.PayslipParser.parsePayslip(await withTimeout(pdfItems(file), PARSE_TIMEOUT)); }
+    try { const items = await withTimeout(pdfItems(file), PARSE_TIMEOUT); res = kind === 'gensen' ? window.PayslipParser.parseGensen(items) : window.PayslipParser.parsePayslip(items); }
     catch (e) {
       if (st.job !== job || job.n !== n) return;
       if (e.timeout) { job.timedOut = true; job.err = `讀取超過 ${PARSE_TIMEOUT / 1000} 秒沒有回應。可以重試，或改手動填寫（原檔仍會在背景保存）。`; }
       else job.err = '讀不出這個 PDF（' + (e.message || '錯誤') + '）。可以重試，或改手動填寫。';
       job.parse = 'err'; upd(); return; }
     if (st.job !== job || job.n !== n || st.kind !== kind) return;
+    if (kind === 'gensen') { job.parse = 'done';
+      if (res.ok) { const d = res.data, g = newGensen(job.pdfId); g.year = d.year || g.year; g.company = knownCompany(d.company, res.text) || g.company; g.fields = d.fields; g.gross = d.fields['支払金額'] || 0;
+        st.form = mk(g, {msg: '已讀出源泉徴収票，請對照原始 PDF 確認後儲存。' + (d.warn.length ? ' ⚠ ' + d.warn.join('；') : ''), ok: !d.warn.length}); }
+      else st.form = mk(null, {msg: res.reason === 'scan' ? '這個 PDF 裡沒有文字，沒辦法自動讀，請照票上手動填寫（原始 PDF 會一起附上）。' : '這份 PDF 看起來不是源泉徴収票，請確認，或照票上手動填寫。'});
+      pg.refresh(); return; }
     const r = slipFromParse(res, job.pdfId);
     job.parse = 'done'; st.form = mk(r.p, {msg: r.msg, ok: r.ok}); pg.refresh();
   }
