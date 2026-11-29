@@ -1,3 +1,5 @@
+/* 動畫：時間與曲線（全 App 統一，要調整改這裡） */
+:root{--dur:.28s;--dur-s:.2s;--ease:cubic-bezier(.32,.72,0,1);--ease-out:ease-out}
 /*
 VOICE: 每日家計簿 iOS（Black 主題）的忠實複製
 IDEA: iPhone 原生 App；純黑底、深灰列、浮動膠囊按鈕與分頁
@@ -73,9 +75,7 @@ textarea{resize:none}
 .tabs button.on{background:#0a0a0b}
 /* 全頁（push / modal） */
 .page{position:fixed;inset:0;background:var(--bg);z-index:40;overflow-y:auto;overscroll-behavior:contain}
-.page.push{animation:pin .25s ease-out}.page.modal{animation:pup .32s cubic-bezier(.2,.8,.2,1)}
-@keyframes pin{from{transform:translateX(40px);opacity:0}}@keyframes pup{from{transform:translateY(100%)}}
-@media (prefers-reduced-motion:reduce){.page{animation:none!important}}
+@keyframes pup{from{transform:translateY(100%)}}
 .page>.in{max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 30px);min-height:100%}
 /* 表單卡片 */
 .fc{background:var(--card);border-radius:22px;margin:0 16px 16px;overflow:hidden}
@@ -127,7 +127,7 @@ textarea{resize:none}
 /* 彈出選單 */
 .mask{position:fixed;inset:0;z-index:80}
 .mask.dim{background:rgba(0,0,0,.45)}
-.pop{position:fixed;z-index:81;background:var(--glass);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:.5px solid rgba(255,255,255,.15);border-radius:24px;padding:8px;min-width:220px;box-shadow:0 10px 40px #000a;animation:pop .15s ease-out}
+.pop{position:fixed;z-index:81;background:var(--glass);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:.5px solid rgba(255,255,255,.15);border-radius:24px;padding:8px;min-width:220px;box-shadow:0 10px 40px #000a;animation:pop var(--dur-s) var(--ease)}
 @keyframes pop{from{transform:scale(.92);opacity:0}}
 .pop .pi{display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px;font-size:17px;text-align:left;border-radius:14px;white-space:nowrap}
 .pop .pi:active{background:rgba(255,255,255,.08)}
@@ -367,7 +367,7 @@ textarea{resize:none}
 .h2b{display:block;width:100%;padding:6px 2px;border-radius:10px;text-align:center}
 .h2b .cv{font-style:normal;font-size:10px;color:var(--sub2)}
 .h2b.on{background:#2c2c2e}.h2b.on .cv{color:var(--blue)}.h2b:active{background:#2c2c2e}
-.li .chev.op{transform:rotate(90deg)}
+.li .chev{transition:transform var(--dur-s) var(--ease)}.li .chev.op{transform:rotate(90deg)}
 .mx{padding:2px 16px 12px;background:#161618;border-top:.5px solid var(--line)}
 .mxh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0 2px;font-size:13px;color:var(--sub)}
 .mxh span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -397,7 +397,7 @@ textarea{resize:none}
 .piec{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 12px 12px}
 .piew{width:min(100%,260px)}
 .pie{display:block;width:100%;height:auto;overflow:visible}
-.pie .slice{stroke:var(--card);stroke-width:2;stroke-linejoin:round;cursor:pointer;transform:translate(0,0);transition:transform .2s ease-out,opacity .2s}
+.pie .slice{stroke:var(--card);stroke-width:2;stroke-linejoin:round;cursor:pointer;transform:translate(0,0);transition:transform var(--dur-s) var(--ease),opacity var(--dur-s) var(--ease-out)}
 .pie .slice.on{transform:translate(var(--dx),var(--dy))}
 .pie.has .slice:not(.on){opacity:.45}
 .pie .slice:focus{outline:none}.pie .slice:focus-visible{stroke:#fff;stroke-width:2.5}
@@ -412,3 +412,57 @@ textarea{resize:none}
 .onlyc{padding:4px 16px 0}
 .pill.only{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;font-size:14px;background:#2c2c2e;color:#fff}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ==== 動畫（只動 transform／opacity；進行中照樣可以點、可以捲動） ==== */
+@keyframes fadeIn{from{opacity:0}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}}
+@keyframes slideL{from{opacity:0;transform:translateX(-16px)}}
+@keyframes slideR{from{opacity:0;transform:translateX(16px)}}
+@keyframes rowIn{from{opacity:0;transform:translateY(-4px)}}
+@keyframes rowOut{to{opacity:0;transform:translateY(-4px)}}
+@keyframes pushIn{from{transform:translateX(100%)}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,16px)}}
+@keyframes growY{from{transform:scaleY(0)}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes tabPop{50%{transform:scale(.9)}}
+/* 1. 切分頁、分段按鈕、‹ › */
+#app.tabin{animation:fadeUp var(--dur) var(--ease)}
+.swapin{animation:fadeIn var(--dur-s) var(--ease-out)}
+.navl{animation:slideL var(--dur) var(--ease)}.navr{animation:slideR var(--dur) var(--ease)}
+.segc.hasi,.cap.seg.hasi{position:relative}
+.segi{position:absolute;left:0;top:2px;bottom:2px;border-radius:8px;background:#3a3a3c;box-shadow:0 1px 3px rgba(0,0,0,.4);transform-origin:0 50%;transition:transform var(--dur) var(--ease);pointer-events:none}
+.cap.seg .segi{top:2px;bottom:2px;border-radius:20px;background:#0c0c0d;box-shadow:none}
+.hasi>button{position:relative;z-index:1}.segc.hasi>button.on,.cap.seg.hasi>button.on{background:none;box-shadow:none}
+/* 2. 明細頁（push）、新增／編輯（modal）、提示視窗、選單、toast */
+#app,.page{transition:transform var(--dur) var(--ease),opacity var(--dur) var(--ease)}
+.page.push{animation:pushIn var(--dur) var(--ease);box-shadow:-8px 0 24px rgba(0,0,0,.5)}
+.page.modal{animation:pup var(--dur) var(--ease)}
+.under{transform:translateX(-30%);opacity:.55;pointer-events:none}
+.page.push.out{transform:translateX(100%);box-shadow:none}
+.page.modal.out{transform:translateY(100%)}
+.pmask{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.5);animation:fadeIn var(--dur) var(--ease-out);transition:opacity var(--dur) var(--ease-out)}
+.pmask.out,.mask.out,.pop.out,.toast.out{opacity:0}
+.mask.dim{animation:fadeIn var(--dur-s) var(--ease-out);transition:opacity .15s var(--ease-out)}
+.alert{animation:pop var(--dur-s) var(--ease)}
+.pop{transition:opacity .15s var(--ease-out)}
+.toast{animation:toastIn var(--dur) var(--ease);transition:opacity var(--dur-s) var(--ease-out)}
+/* 3. 展開／收合 */
+.tbl.sum .ar2{transition:transform var(--dur-s) var(--ease)}.tbl.sum .ar2.open{transform:rotate(90deg)}
+.tbl.sum tr.cr.rin td{animation:rowIn var(--dur) var(--ease) var(--d,0ms) both}
+.tbl.sum tr.cr.rout td{animation:rowOut .15s var(--ease-out) both}
+.mx.rin{animation:rowIn var(--dur) var(--ease) both}.mx.rout{animation:rowOut .15s var(--ease-out) both}
+/* 4. 圖表 */
+.fig rect.bin{transform-box:fill-box;transform-origin:50% 100%;animation:growY var(--dur) var(--ease) both}
+.fig polyline.lin{stroke-dasharray:1;animation:draw .5s var(--ease) .1s both}
+.fig circle.dot{animation:fadeIn var(--dur-s) var(--ease-out) .35s both}
+.pie .pmk{stroke-dasharray:1;animation:draw .6s var(--ease) both}
+/* 5. 按壓回饋（不用 hover，手機上會殘留） */
+:is(button,.li,.sr,.row,[role=button]):not(td):not(.slice):not(:disabled){transition:transform .1s var(--ease-out),filter .1s var(--ease-out)}
+:is(button,.li,.sr,.row,[role=button]):not(td):not(.slice):not(:disabled):active{transform:scale(.97);filter:brightness(.85)}
+#tabs button{transition:transform var(--dur) cubic-bezier(.34,1.56,.64,1)}   /* 放開時稍微彈回 */
+#tabs button:active{transform:scale(.9);filter:none;transition-duration:.1s}
+/* 減少動態效果：動畫全部關掉，直接出現（載入中的轉圈保留） */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .spin{animation:spin .8s linear infinite!important}
+}

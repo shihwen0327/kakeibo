@@ -8,8 +8,22 @@ W.render = () => {
   const y = window.scrollY;
   ({pay: W.renderSalary, rec: W.renderRecords, sum: W.renderSummary, data: W.renderData})[W.U.tab]();
   window.scrollTo(0, y);
+  fx(W.$('#app'));
 };
-W.setTab = t => { W.U.tab = t; window.scrollTo(0, 0); W.render(); };
+/* 重畫之後的動畫：分段按鈕底塊、大數字、切分頁淡入上移、‹ › 換年月滑入 */
+let tabIn = false, navDir = 0;
+function fx(app) {
+  W.segFx(app); W.countAll(app);
+  const t = tabIn, d = navDir; tabIn = false; navDir = 0;
+  if (W.reduced()) return;
+  if (t) W.restart(app, 'tabin');
+  else if (d) { const nav = app.querySelector('.pnav'); if (nav) for (let s = nav.nextElementSibling; s; s = s.nextElementSibling) W.restart(s, d > 0 ? 'navr' : 'navl'); }
+}
+W.setTab = t => { W.U.tab = t; tabIn = true; window.scrollTo({top: 0, behavior: 'instant'}); W.render(); };
+// ‹ › 的方向：按 › 內容從右邊進，按 ‹ 從左邊進（在按鈕自己的 onclick 重畫之前先記下）
+document.addEventListener('click', e => { const b = e.target.closest('.pnav .ar'); if (b && !b.disabled && b.dataset.y !== '') navDir = b === b.parentElement.querySelector('.ar') ? -1 : 1; }, true);
+// iOS Safari 要有 touchstart 監聽 :active 才會生效（按壓回饋）
+document.addEventListener('touchstart', () => {}, {passive: true});
 W.$$('#tabs button').forEach(b => b.onclick = () => W.setTab(b.dataset.tab));
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(W.render, 250); });
 addEventListener('beforeunload', e => { if (W.Store.be?.busy?.()) { e.preventDefault(); e.returnValue = ''; } });

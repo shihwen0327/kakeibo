@@ -36,7 +36,7 @@ W.renderSalary = () => {
   if (U.sub === 'ov') {
     const X = [...L, ...Object.values(S.ps).filter(p => isSelf(p) && p.payDate.startsWith(U.year))];
     const tv = k => X.reduce((s, p) => s + val(k, p), 0);
-    h += `<div class="card hero2"><small>${U.year} 年總支給（依支払日）</small><b class="num">¥${yen(tot.gross)}</b>
+    h += `<div class="card hero2"><small>${U.year} 年總支給（依支払日）</small><b class="num" data-count="sal-gross" data-val="${tot.gross}" data-pre="¥">¥${yen(tot.gross)}</b>
       <div class="h2r">${['net', 'ded', 'soc', 'tax'].map(k => `<button class="h2b${U.ov === k ? ' on' : ''}" data-ov="${k}" aria-pressed="${U.ov === k}"><small>${OV[k][0]} <i class="cv">▾</i></small><span class="num${k === 'net' ? ' green' : ''}">¥${yen(tv(k))}</span></button>`).join('')}</div>${tot.bonus || tot.unpaid ? `<div class="note" style="margin-top:6px">其中${[tot.bonus && `賞与 ¥${yen(tot.bonus)}`, tot.unpaid && `未払い賃金 ¥${yen(tot.unpaid)}`].filter(Boolean).join('、')}</div>` : ''}${X.length && !U.ov ? `<div class="note" style="margin-top:6px">點上面的項目可以看每個月的金額</div>` : ''}</div>`;
     if (U.ov && X.length) h += monthList(X.filter(p => !isSelf(p) || val(U.ov, p)));
     if (L.length) h += `<div class="card"><div class="ch"><b>每月總支給與實領</b></div><div class="fig" id="payFig"></div>${W.legend([['總支給', '#8e8e93'], ['實領', '#4cc760'], ['控除（右軸）', '#f2a33a']])}</div>`;
@@ -113,7 +113,12 @@ W.renderSalary = () => {
       {line: {color: '#f2a33a', vals: ym.map(m => sumM(m, p => +p.deduction || 0))}}); }
   app.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { if (b.dataset.y) { U.year = b.dataset.y; U.ovOpen = null; W.render(); } });
   app.querySelectorAll('[data-ov]').forEach(b => b.onclick = () => { U.ov = U.ov === b.dataset.ov ? null : b.dataset.ov; U.ovOpen = null; W.render(); });
-  app.querySelectorAll('[data-om]').forEach(b => b.onclick = () => { U.ovOpen = U.ovOpen === b.dataset.om ? null : b.dataset.om; W.render(); });
+  // 每月清單展開／收合：只切 DOM（細項淡入、收起時淡出後才隱藏、箭頭轉 90°）
+  const om = (m, on) => { const b = app.querySelector(`[data-om="${m}"]`), x = app.querySelector(`[data-mx="${m}"]`); if (!b || !x) return;
+    b.setAttribute('aria-expanded', on); b.querySelector('.chev').classList.toggle('op', on); clearTimeout(x._t); x.classList.remove('rin', 'rout');
+    if (on) { x.hidden = false; if (!W.reduced()) W.restart(x, 'rin'); }
+    else if (W.reduced()) x.hidden = true; else { x.classList.add('rout'); x._t = setTimeout(() => { if (U.ovOpen !== m) x.hidden = true; x.classList.remove('rout'); }, 150); } };
+  app.querySelectorAll('[data-om]').forEach(b => b.onclick = () => { const m = b.dataset.om, prev = U.ovOpen; U.ovOpen = prev === m ? null : m; if (prev && prev !== m) om(prev, false); om(m, U.ovOpen === m); });
   app.querySelectorAll('[data-f]').forEach(s => s.onchange = () => { const f = s.dataset.f, v = s.value;
     if (f === 'year') { U.lyear = v; U.fm = undefined; U.to = ''; } else if (f === 'co') { U.co = v; U.fm = undefined; U.to = ''; } else if (f === 'fm') { U.fm = v; U.to = ''; } else U.to = v;
     W.render(); });
@@ -132,7 +137,7 @@ function monthList(L) {
   let h = `<div class="sec">${name}・每月（依支払日）<span class="secr num">合計 ¥${yen(L.reduce((s, p) => s + f(p), 0))}</span></div><div class="lst">`;
   for (const m of Object.keys(by).sort()) { const Q = by[m], open = U.ovOpen === m;
     h += `<button class="li" data-om="${m}" aria-expanded="${open}"><span class="l"><b>${+m} 月</b><small>${Q.map(p => esc(slipName(p))).join('・')}</small></span><span class="r"><b class="num${U.ov === 'net' ? ' green' : ''}">${yen(Q.reduce((s, p) => s + f(p), 0))}</b></span><span class="chev${open ? ' op' : ''}">›</span></button>`;
-    if (open) h += `<div class="mx">${Q.map(monthDetail).join('')}</div>`; }
+    h += `<div class="mx" data-mx="${m}"${open ? '' : ' hidden'}>${Q.map(monthDetail).join('')}</div>`; }
   h += '</div>';
   if (U.ov === 'soc') h += `<div class="note" style="padding:0 20px 4px">薪資單上扣的健康保険・厚生年金＋另外繳的国民年金・国民健康保険。</div>`;
   if (U.ov === 'tax') h += `<div class="note" style="padding:0 20px 4px">稅金＝薪資單上扣的所得税（含年末調整）＋住民税（含普通徴収）。<button class="lk" data-sub="tx">所得税試算・住民税 ›</button></div>`;

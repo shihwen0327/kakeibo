@@ -13,18 +13,64 @@ W.I = {
   yen: sv('<path d="M6 4l6 8 6-8M12 12v8M8 13h8M8 16.5h8"/>')
 };
 const I = W.I;
-W.toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.append(t); setTimeout(() => t.remove(), 2600); };
+/* ---- 動畫共用 ----
+ * 時間、曲線在 style.css 最上面的 --dur、--ease；「減少動態效果」時 W.reduced() 為真，JS 端的動畫一律跳過 */
+W.reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const OUT_MS = 300;
+const leave = (el, ms = OUT_MS) => { el.classList.add('out'); el.style.pointerEvents = 'none'; if (W.reduced()) el.remove(); else setTimeout(() => el.remove(), ms); };   // 淡出／滑出後才移除，期間不擋點擊
+W.restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); el.addEventListener('animationend', e => { if (e.target === el) el.classList.remove(cls); }, {once: true}); };
+// 數字從舊值跑到新值（0.4 秒 ease-out，維持千分位）；el._v 記住上一次的值，第一次從 0 開始
+W.countUp = (el, to, fmt = v => Math.round(v).toLocaleString('ja-JP')) => {
+  const from = el._v ?? 0, pre = el.dataset.pre || ''; el._v = to; cancelAnimationFrame(el._raf);
+  if (W.reduced() || from === to) { el.textContent = pre + fmt(to); return; }
+  const t0 = performance.now(), D = 400; el.textContent = pre + fmt(from);
+  const step = now => { const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3); el.textContent = pre + fmt(k < 1 ? from + (to - from) * e : to); if (k < 1) el._raf = requestAnimationFrame(step); };
+  el._raf = requestAnimationFrame(step);
+};
+// 畫面重畫後，data-count 的大數字從上次的值跑到新值（同一個 key、值沒變就不重播）
+const cntPrev = {};
+W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { const k = el.dataset.count, to = +el.dataset.val, cur = el.dataset.cur || 'JPY';
+  el._v = k in cntPrev ? cntPrev[k] : 0; cntPrev[k] = to; W.countUp(el, to, v => W.amt(v, cur)); });
+// 分段按鈕：白色底塊（.segi）用 translateX 從舊位置滑到新位置；換了選項時，下面的內容淡入
+const segPos = {};
+W.segFx = root => root.querySelectorAll('.segc, .cap.seg').forEach(c => {
+  const on = c.querySelector(':scope > button.on'); if (!on) return;
+  const a0 = [...c.querySelector(':scope > button').attributes].find(a => a.name.startsWith('data-'));
+  const key = (W.U && W.U.tab || '') + ':' + (a0 ? a0.name : '') + ':' + [...c.querySelectorAll(':scope > button')].length;
+  let ind = c.querySelector(':scope > .segi'); if (!ind) { ind = document.createElement('span'); ind.className = 'segi'; ind.setAttribute('aria-hidden', 'true'); c.prepend(ind); }
+  c.classList.add('hasi');
+  const x = on.offsetLeft, w = on.offsetWidth, prev = segPos[key], v = on.textContent; segPos[key] = {x, w, v};
+  ind.style.width = w + 'px';
+  if (prev && prev.v !== v && !W.reduced()) {
+    ind.style.transition = 'none'; ind.style.transform = `translateX(${prev.x}px) scaleX(${prev.w / w})`; void ind.offsetWidth;
+    ind.style.transition = ''; ind.style.transform = `translateX(${x}px)`;
+    let top = c; while (top.parentElement && top.parentElement !== root) top = top.parentElement;
+    for (let s = top.nextElementSibling; s; s = s.nextElementSibling) W.restart(s, 'swapin');
+  } else ind.style.transform = `translateX(${x}px)`;
+});
+// 圖表：同一張圖資料沒變（只是重畫）就不重播進場動畫
+const sigs = {};
+W.changed = (key, sig) => { const c = sigs[key] !== sig; sigs[key] = sig; return c && !W.reduced(); };
+W.toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; document.body.append(t); setTimeout(() => leave(t, 200), 2600); };
 W.alert = (title, msg, btns) => {
   const m = document.createElement('div'); m.className = 'mask dim'; m.style.cssText = 'display:grid;place-items:center';
   m.innerHTML = `<div class="alert" role="dialog"><div class="at">${esc(title)}</div>${msg ? `<div class="am">${esc(msg)}</div>` : ''}<div class="ab2">${btns.map((b, i) => `<button data-i="${i}" class="${b.s || ''}">${esc(b.t)}</button>`).join('')}</div></div>`;
-  m.onclick = e => { const b = e.target.closest('button'); if (!b) return; m.remove(); btns[+b.dataset.i].f?.(); };
+  m.onclick = e => { const b = e.target.closest('button'); if (!b || m.classList.contains('out')) return; leave(m, 160); btns[+b.dataset.i].f?.(); };
   document.body.append(m);
 };
 W.confirm = (title, msg, ok, f) => W.alert(title, msg, [{t: '取消'}, {t: ok, s: 'd', f}]);
 const stack = W.stack = [];
+// push：新頁從右滑入，底下那層往左移 30% 並變暗（也不能再點，避免連點開兩頁）；modal：從下方升起＋遮罩淡入。關閉時反向
 W.page = (type, build) => {
+  const under = type === 'push' ? (stack.filter(x => !x.closing).at(-1)?.el || document.getElementById('app')) : null;
+  let mask = null; if (type === 'modal') { mask = document.createElement('div'); mask.className = 'pmask'; document.body.append(mask); }
   const el = document.createElement('div'); el.className = 'page ' + type; el.innerHTML = '<div class="in"></div>'; document.body.append(el);
-  const p = {el, in: el.firstChild, close() { el.remove(); const i = stack.indexOf(p); if (i >= 0) stack.splice(i, 1); p.onclose?.(); }, refresh() { const y = el.scrollTop; build(p); el.scrollTop = y; }};
+  if (under) under.classList.add('under');
+  const p = {el, in: el.firstChild,
+    close() { if (p.closing) return; p.closing = true; const i = stack.indexOf(p); if (i >= 0) stack.splice(i, 1);
+      if (under && !stack.some(x => x.under === under)) under.classList.remove('under');
+      leave(el); if (mask) leave(mask); p.onclose?.(); },
+    refresh() { const y = el.scrollTop; build(p); el.scrollTop = y; }, under};
   stack.push(p); queueMicrotask(() => build(p)); return p;
 };
 W.refreshAll = () => { for (const p of [...stack]) p.refresh(); };
@@ -36,29 +82,31 @@ W.popover = (anchor, items) => {
   document.body.append(m, pop);
   const pw = pop.offsetWidth, ph = pop.offsetHeight; let left = r.right - pw; if (r.left + r.width / 2 < innerWidth / 2) left = r.left; left = Math.max(8, Math.min(left, innerWidth - pw - 8));
   let top = r.bottom + 6; if (top + ph > innerHeight - 10) top = Math.max(10, r.top - ph - 6); pop.style.left = left + 'px'; pop.style.top = top + 'px';
-  const close = () => { m.remove(); pop.remove(); }; m.onclick = close; pop.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; close(); items[+b.dataset.i].f(); };
+  pop.style.transformOrigin = `${left + pw / 2 < r.left + r.width / 2 ? 'right' : 'left'} ${top < r.top ? 'bottom' : 'top'}`;   // 從按鈕那一角展開
+  const close = () => { m.remove(); leave(pop, 160); }; m.onclick = close; pop.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; close(); items[+b.dataset.i].f(); };
 };
 W.seg = (name, opts, cur) => `<div class="cap seg">${opts.map(([v, t]) => `<button data-${name}="${esc(v)}" class="${String(v) === String(cur) ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`;
-W.drawFig = (el, fn) => { const go = () => { const w = el.clientWidth, h = el.clientHeight; if (w) el.innerHTML = fn(w, h); }; go(); new ResizeObserver(go).observe(el); };
+W.drawFig = (el, fn) => { let lw = 0, lh = 0; const go = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || (w === lw && h === lh)) return; lw = w; lh = h; el.innerHTML = fn(w, h); }; go(); new ResizeObserver(go).observe(el); };
 W.ticks = (lo, hi, n = 4) => { if (lo === hi) hi = lo + 1; const st0 = (hi - lo) / n; const mag = 10 ** Math.floor(Math.log10(st0)); const st = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= st0); const t = []; for (let v = Math.floor(lo / st) * st; v <= Math.ceil(hi / st) * st + st / 2; v += st) t.push(v); return t; };
 W.wan = v => { const a = Math.abs(v); return a >= 1e4 ? `${+(v / 1e4).toFixed(a >= 1e5 ? 0 : 1)}萬` : String(Math.round(v)); };
 /* 長條圖：series=[{name,color,vals}]，line 可選 */
-W.barChart = (el, labels, series, opts = {}) => W.drawFig(el, (Wd, H) => {
+W.barChart = (el, labels, series, opts = {}) => { let anim = W.changed('bar:' + (el.id || ''), JSON.stringify([labels, series.map(s => s.vals), opts.line && opts.line.vals])); W.drawFig(el, (Wd, H) => {
+  const A = anim; anim = false;   // 只有第一次畫（資料變了）才播：長條從底部長上來、折線由左畫到右
   const L = 44, R = opts.line ? 44 : 10, T = 12, B = 26, n = labels.length; if (!n) return '';
   // null＝沒有資料：不畫柱、不算進刻度
   const max = Math.max(1, ...series.flatMap(s => s.vals).filter(v => v != null)); const tk = W.ticks(0, max); const hi = tk.at(-1); const y = v => T + (hi - v) / hi * (H - T - B);
   const bw = (Wd - L - R) / n, g = Math.max(1, bw * .16), w = Math.max(1.5, (bw - g * (series.length + 1)) / series.length);
   let s = `<svg viewBox="0 0 ${Wd} ${H}">`;
   for (const v of tk) s += `<line x1="${L}" x2="${Wd - R}" y1="${y(v)}" y2="${y(v)}" stroke="#2c2c2e"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#8e8e93">${W.wan(v)}</text>`;
-  series.forEach((sr, j) => sr.vals.forEach((v, i) => { if (!v) return; s += `<rect x="${L + i * bw + g + j * (w + g)}" y="${y(v)}" width="${w}" height="${Math.max(0, y(0) - y(v))}" rx="1.5" fill="${sr.color}"><title>${esc(labels[i])} ${esc(sr.name)} ${W.yen(v)}</title></rect>`; }));
+  series.forEach((sr, j) => sr.vals.forEach((v, i) => { if (!v) return; s += `<rect ${A ? `class="bin" style="animation-delay:${i * 15}ms" ` : ''}x="${L + i * bw + g + j * (w + g)}" y="${y(v)}" width="${w}" height="${Math.max(0, y(0) - y(v))}" rx="1.5" fill="${sr.color}"><title>${esc(labels[i])} ${esc(sr.name)} ${W.yen(v)}</title></rect>`; }));
   if (opts.line) { const lv = opts.line.vals; const lt = W.ticks(0, Math.max(1, ...lv.filter(v => v != null))); const lh = lt.at(-1); const y2 = v => T + (lh - v) / lh * (H - T - B);
     for (const v of lt) s += `<text x="${Wd - R + 6}" y="${y2(v) + 4}" font-size="10" fill="${opts.line.color}">${W.wan(v)}</text>`;
     const segs = [[]]; lv.forEach((v, i) => { if (v == null) { if (segs.at(-1).length) segs.push([]); } else segs.at(-1).push(`${(L + i * bw + bw / 2).toFixed(1)},${y2(v).toFixed(1)}`); });   // null 處斷開
-    for (const g of segs) if (g.length) s += `<polyline points="${g.join(' ')}" fill="none" stroke="${opts.line.color}" stroke-width="2"/>`;
-    s += lv.map((v, i) => v == null ? '' : `<circle cx="${L + i * bw + bw / 2}" cy="${y2(v)}" r="2.8" fill="${opts.line.color}"/>`).join(''); }
+    for (const g of segs) if (g.length) s += `<polyline points="${g.join(' ')}" fill="none" stroke="${opts.line.color}" stroke-width="2"${A ? ' pathLength="1" class="lin"' : ''}/>`;
+    s += lv.map((v, i) => v == null ? '' : `<circle cx="${L + i * bw + bw / 2}" cy="${y2(v)}" r="2.8" fill="${opts.line.color}"${A ? ' class="dot"' : ''}/>`).join(''); }
   const step = Math.ceil(n / (Wd < 420 ? 6 : 12));
   labels.forEach((lb, i) => { if (i % step === 0 || i === n - 1) s += `<text x="${L + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#8e8e93">${esc(lb)}</text>`; });
   return s + '</svg>';
-});
+}); };
 W.legend = items => `<div class="lgd">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('')}</div>`;
 }

@@ -25,7 +25,7 @@ function pieData(V, kind, cur) {
   return {total, sl};
 }
 const pct = (v, t) => { const p = v / t * 100; return (p < 10 ? p.toFixed(1) : Math.round(p)) + '%'; };
-function pieSvg(P, cur) {
+function pieSvg(P, cur, anim) {
   const S0 = 220, c = S0 / 2, ro = 88, ri = 56, POP = 9; let a0 = -Math.PI / 2, h = '';
   const pt = (r, a) => `${(c + r * Math.cos(a)).toFixed(2)} ${(c + r * Math.sin(a)).toFixed(2)}`;
   P.sl.forEach((x, i) => {
@@ -36,7 +36,9 @@ function pieSvg(P, cur) {
     const lab = `${x.g} ${W.CURSYM[cur] || ''}${W.amt(x.v, cur)}，${pct(x.v, P.total)}`;
     h += `<path class="slice" d="${d}" fill="${x.c}" fill-rule="evenodd" data-pk="${esc(x.g)}" style="--dx:${(Math.cos(mid) * POP).toFixed(2)}px;--dy:${(Math.sin(mid) * POP).toFixed(2)}px" tabindex="0" role="button" aria-pressed="false" aria-label="${esc(lab)}"><title>${esc(lab)}</title></path>`;
     a0 = a1; });
-  return `<svg class="pie" viewBox="0 0 ${S0} ${S0}" role="group" aria-label="依類別的圓餅圖">${h}<g class="pc" aria-live="polite"><text class="pc1" x="${c}" y="${c - 16}"></text><text class="pc2" x="${c}" y="${c + 8}"></text><text class="pc3" x="${c}" y="${c + 28}"></text></g></svg>`;
+  // 進場：遮罩的圓環從 12 點方向順時針畫開（stroke-dashoffset 1→0）
+  const mk = anim ? `<defs><mask id="pieMask" maskUnits="userSpaceOnUse" x="0" y="0" width="${S0}" height="${S0}"><circle class="pmk" cx="${c}" cy="${c}" r="${S0 / 4}" fill="none" stroke="#fff" stroke-width="${S0 / 2}" pathLength="1" transform="rotate(-90 ${c} ${c})"/></mask></defs>` : '';
+  return `<svg class="pie" viewBox="0 0 ${S0} ${S0}" role="group" aria-label="依類別的圓餅圖">${mk}<g${anim ? ' mask="url(#pieMask)"' : ''}>${h}</g><g class="pc" aria-live="polite"><text class="pc1" x="${c}" y="${c - 16}"></text><text class="pc2" x="${c}" y="${c + 8}"></text><text class="pc3" x="${c}" y="${c + 28}"></text></g></svg>`;
 }
 
 const CURS = [['JPY', '日圓'], ['TWD', '台幣'], ['USD', '美元']];
@@ -45,7 +47,7 @@ const row = (r, date) => `<div class="row" data-r="${esc(r.id)}" role="button" t
   <div class="t2">${date ? W.ymd(r.d) + '・' : ''}${esc(r.ac)}${r.m && r.m !== '自己' ? '・' + esc(r.m) : ''}${r.memo ? '・' + esc(r.memo) : ''}</div>${r.tg.length ? `<div class="tg">${r.tg.map(t => `<span class="pill">${esc(t)}</span>`).join('')}</div>` : ''}</div>
   <div class="r"><b class="${r.t ? 'green' : ''}">${amt(r)}</b></div></div>`;
 function totals(L) { const o = {}; for (const r of L) { const x = o[r.cur] || (o[r.cur] = {i: 0, e: 0}); if (r.t) x.i += r.a; else x.e += r.a; } return o; }
-const totHtml = (o, cur) => { const x = o[cur] || {i: 0, e: 0}; const n = x.i - x.e; return `<div class="g3"><div><small>收入</small><b class="green">${W.amt(x.i, cur)}</b></div><div><small>支出</small><b class="red">${W.amt(x.e, cur)}</b></div><div><small>收支</small><b class="${n < 0 ? 'red' : 'green'}">${W.amt(Math.abs(n), cur)}</b></div></div>`; };
+const totHtml = (o, cur) => { const x = o[cur] || {i: 0, e: 0}; const n = x.i - x.e; return `<div class="g3"><div><small>收入</small><b class="green" data-count="rec-i" data-val="${x.i}" data-cur="${cur}">${W.amt(x.i, cur)}</b></div><div><small>支出</small><b class="red" data-count="rec-e" data-val="${x.e}" data-cur="${cur}">${W.amt(x.e, cur)}</b></div><div><small>收支</small><b class="${n < 0 ? 'red' : 'green'}" data-count="rec-n" data-val="${Math.abs(n)}" data-cur="${cur}">${W.amt(Math.abs(n), cur)}</b></div></div>`; };
 function bindRows(root) { root.querySelectorAll('[data-r]').forEach(el => el.onclick = () => detail(el.dataset.r)); }
 function detail(id) {
   const [, r] = W.findRec(id); if (!r) return;
@@ -68,7 +70,7 @@ W.renderRecords = () => {
     <div class="sub" style="text-align:center;font-size:12px;margin:-6px 0 8px">${W.md(a)}〜${W.md(b)}・${L.length} 筆</div>
     ${curs.length > 1 ? `<div style="display:flex;justify-content:center;padding-bottom:10px">${W.seg('cur', curs, R.cur)}</div>` : ''}${totHtml(tot, R.cur)}
     <div class="segc kseg" role="tablist" aria-label="收支">${[['all', '全部'], ['0', '支出'], ['1', '收入']].map(([k, t]) => `<button role="tab" data-kind="${k}" class="${String(R.kind) === k ? 'on' : ''}" aria-selected="${String(R.kind) === k}">${t}</button>`).join('')}</div>`;
-  if (P) h += `<div class="card piec"><div class="piew">${pieSvg(P, R.cur)}</div><div class="plg" role="list">${P.sl.map(x => `<button class="pli" role="listitem" data-pk="${esc(x.g)}" aria-pressed="false"><i style="background:${x.c}"></i><span class="pn">${esc(x.g)}</span><span class="pv num">${W.amt(x.v, R.cur)}</span><span class="pp num">${pct(x.v, P.total)}</span></button>`).join('')}</div></div>`;
+  if (P) h += `<div class="card piec"><div class="piew">${pieSvg(P, R.cur, W.changed('pie', JSON.stringify([R.mk, R.kind, R.cur, P.sl.map(x => [x.g, x.v])])))}</div><div class="plg" role="list">${P.sl.map(x => `<button class="pli" role="listitem" data-pk="${esc(x.g)}" aria-pressed="false"><i style="background:${x.c}"></i><span class="pn">${esc(x.g)}</span><span class="pv num">${W.amt(x.v, R.cur)}</span><span class="pp num">${pct(x.v, P.total)}</span></button>`).join('')}</div></div>`;
   h += '<div id="reclist"></div>';
   const app = W.$('#app'); app.innerHTML = h;
   const drawList = () => {
@@ -126,13 +128,13 @@ W.renderSummary = () => {
   let h = `<div class="top"><span class="t">每月彙總</span></div>
     <div class="pnav"><button class="ar" data-y="${years[yi - 1] || ''}" ${yi > 0 ? '' : 'disabled'} aria-label="前一年">‹</button><span class="lb">${R.sy} 年</span><button class="ar" data-y="${years[yi + 1] || ''}" ${yi >= 0 && yi < years.length - 1 ? '' : 'disabled'} aria-label="後一年">›</button></div>
     <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding-bottom:10px">${W.seg('kind', [[0, '支出'], [1, '收入']], R.skind)}${curs.length > 1 ? W.seg('scur', curs, R.scur) : ''}</div>
-    <div class="g3"><div><small>全年${R.skind ? '收入' : '支出'}</small><b class="${R.skind ? 'green' : 'red'}">${W.amt(total, R.scur)}</b></div><div><small>月平均（${nonEmpty} 個月）</small><b>${W.amt(total / nonEmpty, R.scur)}</b></div><div><small>筆數</small><b>${L.length}</b></div></div>
+    <div class="g3"><div><small>全年${R.skind ? '收入' : '支出'}</small><b class="${R.skind ? 'green' : 'red'}" data-count="sum-total" data-val="${total}" data-cur="${R.scur}">${W.amt(total, R.scur)}</b></div><div><small>月平均（${nonEmpty} 個月）</small><b>${W.amt(total / nonEmpty, R.scur)}</b></div><div><small>筆數</small><b>${L.length}</b></div></div>
     <div class="card"><div class="fig" id="sumFig" style="height:200px"></div></div>
     <div class="note snote"><span>${S.meta.settings.monthStart === 1 ? '月份＝日曆月' : `月份＝每月 ${S.meta.settings.monthStart} 日到下個月 ${S.meta.settings.monthStart - 1} 日`}。點金額可以看明細。</span>${groups.some(G => G.par) ? `<button class="lk" data-sall></button>` : ''}</div>
     <div class="scroll"><table class="tbl mt sum"><thead><tr><th class="st">類別</th>${ks.map(k => `<th class="n">${+k.slice(4)}月</th>`).join('')}<th class="n">合計</th><th class="n">月平均</th></tr></thead><tbody>`;
   for (const G of groups) {
     const op = R.sopen.has(G.g);   // 有細項的大類別可以點名稱展開／收起
-    h += `<tr class="${G.par ? 'pr' : ''}"><td class="st${G.par ? ' tgl' : ''}"${G.par ? ` data-tgl="${esc(G.g)}" role="button" tabindex="0" aria-expanded="${op}"` : ''}><span class="ar2" aria-hidden="true">${G.par ? (op ? '▾' : '▸') : ''}</span>${esc(G.g)}</td>${ks.map(k => `<td class="n" data-cell="${esc(G.g)}||${k}">${f(G.m[k])}</td>`).join('')}<td class="n"><b>${f(G.t)}</b></td><td class="n">${f(G.t / nonEmpty)}</td></tr>`;
+    h += `<tr class="${G.par ? 'pr' : ''}"><td class="st${G.par ? ' tgl' : ''}"${G.par ? ` data-tgl="${esc(G.g)}" role="button" tabindex="0" aria-expanded="${op}"` : ''}><span class="ar2${op ? ' open' : ''}" aria-hidden="true">${G.par ? '▸' : ''}</span>${esc(G.g)}</td>${ks.map(k => `<td class="n" data-cell="${esc(G.g)}||${k}">${f(G.m[k])}</td>`).join('')}<td class="n"><b>${f(G.t)}</b></td><td class="n">${f(G.t / nonEmpty)}</td></tr>`;
     if (G.par) for (const c of G.cats) h += `<tr class="cr" data-g="${esc(G.g)}"${op ? '' : ' hidden'}><td class="st"><span class="ar2"></span>${esc(c.c)}</td>${ks.map(k => `<td class="n" data-cell="${esc(G.g)}|${esc(c.c)}|${k}">${f(c.m[k])}</td>`).join('')}<td class="n">${f(c.t)}</td><td class="n">${f(c.t / nonEmpty)}</td></tr>`;
   }
   if (!groups.length) h += `<tr><td colspan="15" class="empty" style="padding:40px">這一年沒有紀錄</td></tr>`;
@@ -142,8 +144,12 @@ W.renderSummary = () => {
   // 展開／收起只切換 DOM（不整頁重畫，表格橫向捲動位置不會跳回最左邊）
   const pars = groups.filter(G => G.par).map(G => G.g);
   const setOpen = (g, on) => { if (on) R.sopen.add(g); else R.sopen.delete(g);
-    app.querySelectorAll('tr.cr[data-g]').forEach(tr => { if (tr.dataset.g === g) tr.hidden = !on; });
-    const td = [...app.querySelectorAll('[data-tgl]')].find(x => x.dataset.tgl === g); if (td) { td.querySelector('.ar2').textContent = on ? '▾' : '▸'; td.setAttribute('aria-expanded', on); } };
+    const rows = [...app.querySelectorAll('tr.cr[data-g]')].filter(tr => tr.dataset.g === g), quiet = W.reduced();
+    rows.forEach((tr, i) => { clearTimeout(tr._t); tr.classList.remove('rin', 'rout');
+      if (on) { tr.hidden = false; if (!quiet) { tr.style.setProperty('--d', Math.min(i * 20, 200) + 'ms'); W.restart(tr, 'rin'); } }   // 依序淡入，每列延遲 20ms（最多 200ms）
+      else if (quiet || tr.hidden) tr.hidden = true;
+      else { tr.classList.add('rout'); tr._t = setTimeout(() => { if (!R.sopen.has(g)) tr.hidden = true; tr.classList.remove('rout'); }, 150); } });   // 淡出後才隱藏
+    const td = [...app.querySelectorAll('[data-tgl]')].find(x => x.dataset.tgl === g); if (td) { td.querySelector('.ar2').classList.toggle('open', on); td.setAttribute('aria-expanded', on); } };
   const sall = app.querySelector('[data-sall]'), allOpen = () => pars.every(g => R.sopen.has(g));
   const label = () => { if (sall) sall.textContent = allOpen() ? '全部收合' : '全部展開'; }; label();
   if (sall) sall.onclick = () => { const on = !allOpen(); pars.forEach(g => setOpen(g, on)); label(); };
