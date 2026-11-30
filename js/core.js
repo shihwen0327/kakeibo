@@ -53,27 +53,74 @@ function docBackend(kind, db, uidv) {
     putSlip() { persist('ps'); }, delSlip() { persist('ps'); }, putMeta() { persist('meta'); },
     async seedAll(recKeys, prog) { const ks = [...recKeys]; let i = 0; await write('ps', {slips: S.ps}); for (const k of ks) { await write('r' + k, S.months[k]); prog(++i, ks.length); } await write('meta', S.meta); },
     async flush() { for (let i = 0; i < 600; i++) { if (!Object.values(Q).some(q => q.running || q.dirty)) return; await sleep(100); } },
-    busy: () => Object.values(Q).some(q => q.running || q.dirty)
+    busy: () => Object.values(Q).some(q => q.running || q.dirty),
+    ready: Promise.resolve(), apply: d => d, pending: () => [], sending: () => false, fails: () => 0, lastErr: () => '', nextAt: () => 0, retry() {}, tick() {}
   };
 }
+/* Google 試算表後端：每個寫入動作先放進「待送清單」（outbox，存在這台裝置的 IndexedDB），送成功才拿掉。
+ * 送失敗就留著，之後重送（開 App、恢復網路、回到前景、每 60 秒；失敗後退避 1、2、5、10 分鐘）。
+ * 動作都是 upsert／依 id 刪除，重送幾次結果都一樣。背景同步拿到伺服器資料後，會先把還沒送出的動作套上去再顯示（W.refresh）。 */
+const BACKOFF = [1, 2, 5, 10];
 function gasBackend(cfg) {
-  let chain = Promise.resolve(), pending = 0, muts = 0;
+  const okey = 'outbox:' + cfg.url; let box = [], sending = false, fails = 0, nextAt = 0, muts = 0, lastErr = '', idbOk = true, saving = Promise.resolve();
+  const waiters = new Map();   // saveFile 的呼叫端在等檔案 id
   const call = async (action, payload = {}) => {
     const res = await fetch(cfg.url, {method: 'POST', body: JSON.stringify({token: cfg.token, action, ...payload})});
     if (!res.ok) throw new Error('伺服器回應 ' + res.status); const j = await res.json(); if (!j.ok) throw new Error(j.error || '伺服器錯誤'); return j;
   };
-  const queue = (action, payload) => { pending++; muts++; W.snapSave(); chain = chain.then(() => call(action, payload)).catch(e => { W.toast?.('同步到 Google 試算表失敗：' + e.message); }).finally(() => pending--); return chain; };
+  const persist = () => { const v = box.slice(); saving = W.Snap.set(okey, v).then(() => { idbOk = true; }, () => { idbOk = false; }); return saving; };
+  const changed = () => { try { W.outboxChanged && W.outboxChanged(); } catch (e) {} };
+  const add = (action, payload, extra = {}) => {
+    muts++; const it = {id: uid(), action, payload: clone(payload), at: Date.now(), ...extra};
+    if (action === 'putMeta') box = box.filter((x, i) => x.action !== 'putMeta' || (sending && i === 0));   // 設定是整份覆蓋：只留最新一份
+    box.push(it); persist(); W.snapSave(); changed(); pump(); return it;
+  };
+  // 檔案送出後拿到真正的 id：把資料裡暫用的 pending: 參照換掉，再存一次
+  const fileSaved = (it, j) => { const ref = 'pending:' + it.id, real = 'gd:' + j.id;
+    for (const x of box) if (x.action === 'putSlip' && x.payload.slip && x.payload.slip.pdf === ref) x.payload.slip.pdf = real;
+    for (const p of Object.values(S.ps)) if (p.pdf === ref) { p.pdf = real; add('putSlip', {slip: p}); }
+    if (S.meta && (S.meta.imports || []).some(x => x.csv === ref)) { S.meta.imports.forEach(x => { if (x.csv === ref) x.csv = real; }); add('putMeta', {meta: S.meta}); }
+    const w = waiters.get(it.id); if (w) { waiters.delete(it.id); w(real); } };
+  async function pump(force) {
+    if (sending || !box.length || (!force && Date.now() < nextAt)) return;
+    sending = true; changed();
+    try {
+      while (box.length) { const it = box[0]; let j;
+        try { j = await call(it.action, it.payload); }
+        catch (e) { fails++; lastErr = e.message || String(e); nextAt = Date.now() + BACKOFF[Math.min(fails, BACKOFF.length) - 1] * 60e3; break; }
+        fails = 0; nextAt = 0; lastErr = '';
+        if (box[0] === it) box.shift(); else box = box.filter(x => x !== it);
+        if (it.action === 'saveFile') fileSaved(it, j);
+        await persist(); changed(); }
+    } finally { sending = false;
+      for (const [id, w] of waiters) { waiters.delete(id); w('pending:' + id); }   // 這次沒送成：先用暫用參照，送出後會自動換成真正的
+      changed(); }
+  }
+  // 把還沒送出的動作套到伺服器資料上（順序照送出順序）
+  const apply = d => { d.recs = d.recs || []; d.slips = d.slips || [];
+    for (const it of box) { const P = it.payload;
+      if (it.action === 'putRecs') { const m = new Map(d.recs.map((r, i) => [r.id, i])); for (const r of P.recs) { const i = m.get(r.id); if (i == null) { m.set(r.id, d.recs.length); d.recs.push(clone(r)); } else d.recs[i] = clone(r); } }
+      else if (it.action === 'delRecs') { const x = new Set(P.ids); d.recs = d.recs.filter(r => !x.has(r.id)); }
+      else if (it.action === 'putSlip') { const i = d.slips.findIndex(p => p.id === P.slip.id); if (i < 0) d.slips.push(clone(P.slip)); else d.slips[i] = clone(P.slip); }
+      else if (it.action === 'delSlip') d.slips = d.slips.filter(p => p.id !== P.id);
+      else if (it.action === 'putMeta') d.meta = clone(P.meta); }
+    return d; };
   const chunks = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
-  return {kind: 'gas', call,
+  const ready = W.Snap.get(okey).then(v => { if (Array.isArray(v) && v.length) { const ids = new Set(box.map(x => x.id)); box = v.filter(x => !ids.has(x.id)).concat(box); changed(); } });
+  return {kind: 'gas', call, ready, apply,
     async load() { const j = await call('load'); if (!j.meta) return null; return {meta: j.meta, slips: j.slips, recs: j.recs}; },
-    putRecs(recs) { for (const c of chunks(recs, 800)) queue('putRecs', {recs: c}); },
-    delRecs(keys, ids) { if (ids.length) queue('delRecs', {ids}); },
-    putSlip(p) { queue('putSlip', {slip: p}); }, delSlip(id) { queue('delSlip', {id}); }, putMeta() { queue('putMeta', {meta: S.meta}); },
+    putRecs(recs) { for (const c of chunks(recs, 800)) add('putRecs', {recs: c}); },
+    delRecs(keys, ids) { for (const c of chunks(ids, 2000)) add('delRecs', {ids: c}); },
+    putSlip(p) { add('putSlip', {slip: p}); }, delSlip(id) { add('delSlip', {id}); }, putMeta() { add('putMeta', {meta: S.meta}); },
     async seedAll(recKeys, prog) { const recs = S.recs; const cs = chunks(recs, 800); let i = 0; const n = cs.length + 2;
       await call('putSlips', {slips: Object.values(S.ps)}); prog(++i, n); for (const c of cs) { await call('putRecs', {recs: c}); prog(++i, n); } await call('putMeta', {meta: S.meta}); prog(++i, n); W.snapSave(); },
     async saveFile(blob, name, folder) { const b64 = await new Promise((ok, ng) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ng; fr.readAsDataURL(blob); });
-      const j = await call('saveFile', {name, folder, mime: blob.type || 'application/octet-stream', base64: b64}); return 'gd:' + j.id; },
-    async flush() { await chain; }, busy: () => pending > 0, muts: () => muts, key: 'snap:' + cfg.url
+      return new Promise(ok => { const it = add('saveFile', {name, folder, mime: blob.type || 'application/octet-stream', base64: b64}, {label: name}); waiters.set(it.id, ok); if (!sending && Date.now() < nextAt) pump(true); }); },
+    async flush() { await saving; while (sending) await sleep(100); if (box.length && !fails) { await pump(); while (sending) await sleep(100); } },
+    busy: () => !idbOk && box.length > 0,   // 待送清單有存進這台裝置就不怕關掉
+    muts: () => muts, key: 'snap:' + cfg.url,
+    pending: () => box.slice(), sending: () => sending, fails: () => fails, lastErr: () => lastErr, nextAt: () => nextAt,
+    retry() { nextAt = 0; return pump(true); }, tick() { return pump(); }
   };
 }
 const Store = W.Store = {mode: 'local', be: null, assets: null, dl: null, inClaude: false,
@@ -100,7 +147,8 @@ W.uploadFile = async (blob, name, folder) => {
   if (Store.mode === 'claude' && Store.assets) { const r = await Store.assets.upload(blob, {type: blob.type || 'application/pdf'}); return r.id; }
   return null;
 };
-W.fileUrl = ref => !ref ? '' : String(ref).startsWith('gd:') ? 'https://drive.google.com/file/d/' + encodeURIComponent(ref.slice(3)) + '/view' : '/_blob/' + ref;
+W.fileReady = ref => !!ref && !String(ref).startsWith('pending:');   // pending:＝還在待送清單裡、沒有上傳完的檔案
+W.fileUrl = ref => !W.fileReady(ref) ? '' : String(ref).startsWith('gd:') ? 'https://drive.google.com/file/d/' + encodeURIComponent(ref.slice(3)) + '/view' : '/_blob/' + ref;
 W.canFiles = () => Store.mode === 'gas' || (Store.mode === 'claude' && !!Store.assets);
 W.download = async (name, text) => {
   if (Store.dl) { try { await Store.dl.save({filename: name, data: text}); } catch (e) { if (e && e.code !== 'cancelled') W.toast('沒有下載'); } return; }
@@ -136,6 +184,7 @@ const Snap = W.Snap = (() => {
   return {
     get: key => timeout(tx('readonly', st => st.get(key)).catch(() => null), 1500),   // 讀不到（私密模式、IndexedDB 卡住）就當沒有，照原本從網路載入
     put: (key, v) => tx('readwrite', st => st.put(v, key)).catch(() => {}),
+    set: (key, v) => tx('readwrite', st => st.put(v, key)),   // 失敗會丟錯（待送清單要知道有沒有存進去）
     del: key => tx('readwrite', st => st.delete(key)).catch(() => {})
   };
 })();

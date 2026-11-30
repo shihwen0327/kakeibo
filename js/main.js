@@ -11,6 +11,7 @@ W.render = (o = {}) => {
   try { ({pay: W.renderSalary, rec: W.renderRecords, sum: W.renderSummary, data: W.renderData})[W.U.tab](); } finally { W.patchMode = false; }
   window.scrollTo(0, y);
   W.patchAnim = !!o.patch; try { fx(W.$('#app')); } finally { W.patchAnim = false; }
+  W.syncBadge();
 };
 /* 底部分頁：目前分頁底下那塊亮玻璃（.tabi）滑到新位置，0.25 秒；滑動中 scaleX 1.15、停下回到 1（像液體）；第一次直接放好 */
 let tabX = null;
@@ -97,8 +98,8 @@ async function prep() {   // 每次拿到伺服器資料後做的一次性整理
 }
 async function boot2() {
   // 有上次留在這台裝置的資料 → 馬上顯示，不等 Google 試算表（Apps Script 冷啟動常要好幾秒），背景再同步
-  const key = W.Store.be.key, snap = key ? await W.Snap.get(key) : null;
-  if (snap && snap.meta) { W.setData(snap); start(); W.refresh(); return; }
+  const key = W.Store.be.key, [snap] = await Promise.all([key ? W.Snap.get(key) : null, W.Store.be.ready]);
+  if (snap && snap.meta) { W.setData(W.Store.be.apply(snap)); start(); W.refresh(); W.Store.be.tick(); return; }
   let d = null;
   try { d = await W.Store.be.load(); }
   catch (e) { W.$('#app').innerHTML = `<div class="loading"><div><p>讀取資料失敗：${esc(e.message || e.code || '')}</p><p class="note">請確認網路後重新整理。</p>${W.Store.mode === 'gas' ? '<button class="pb" id="rc">檢查連線設定</button>' : ''}</div></div>`; const rc = W.$('#rc'); if (rc) rc.onclick = () => W.openConnect(true); return; }
@@ -115,7 +116,8 @@ W.refresh = () => refreshing || (refreshing = (async () => {
   const be = W.Store.be; if (!be || !be.key) return;
   try {
     const m0 = be.muts(), d = await be.load(); if (!d) return;
-    await idle(); if (be !== W.Store.be || be.muts() !== m0 || be.busy()) return;
+    await idle(); if (be !== W.Store.be || be.muts() !== m0) return;   // 同步期間這台又改了東西：這份伺服器資料可能是舊的，先不換
+    be.apply(d);   // 還沒送出的動作先套上去，不會被伺服器資料蓋掉
     const before = JSON.stringify(W.snapData()); W.setData(d); await prep();
     if (JSON.stringify(W.snapData()) !== before) W.render({patch: true});
     W.snapSave(true); W.lastSync = Date.now();
@@ -125,6 +127,37 @@ W.refresh = () => refreshing || (refreshing = (async () => {
 // 放到背景一段時間後再回來（iOS 常常沒有重新開啟、只是恢復）→ 也在背景同步一次
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); return; }
+  W.Store.be?.retry?.();   // 回到前景：有待送的馬上重送
   if (hiddenAt && Date.now() - hiddenAt > 5 * 60e3 && S.meta) W.refresh(); });
+addEventListener('online', () => W.Store.be?.retry?.());
+setInterval(() => { const be = W.Store.be; if (be && be.pending().length) be.tick(); }, 60e3);   // 有待送才跑；失敗後的退避時間由後端判斷
+
+/* 待送清單的徽章：標題列右側「N 筆待同步」。送出失敗、或排隊超過 4 秒才出現（平常存檔一下就送完，不閃）；全部送完 toast「已同步」 */
+let badgeOn = false, badgeT = 0;
+const OUTN = {putRecs: x => `收支紀錄 ${x.payload.recs.length} 筆（新增／更新）`, delRecs: x => `刪除收支紀錄 ${x.payload.ids.length} 筆`,
+  putSlip: x => `儲存 ${x.payload.slip.kind || ''} ${x.payload.slip.payDate || x.payload.slip.year || ''} ${x.payload.slip.company || ''}`.replace(/\s+/g, ' '), delSlip: x => `刪除薪資單等紀錄（${x.payload.id}）`,
+  putMeta: () => '設定、匯入紀錄', saveFile: x => `上傳檔案 ${x.label || x.payload.name || ''}`};
+W.syncBadge = () => {
+  const be = W.Store.be, L = be ? be.pending() : [], now = Date.now();
+  const show = L.length > 0 && (be.fails() > 0 || L[0].at < now - 4000);
+  clearTimeout(badgeT); if (L.length && !show) badgeT = setTimeout(W.syncBadge, 4100 - (now - L[0].at));
+  const top = W.$('#app > .top'); let b = top && top.querySelector(':scope > .obadge');
+  if (show && top) { if (!b) { b = document.createElement('button'); b.className = 'obadge'; b.onclick = openOutbox; const cb = top.querySelector(':scope > .cb'); cb ? top.insertBefore(b, cb) : top.append(b); }
+    b.textContent = `${L.length} 筆待同步`; b.setAttribute('aria-label', `${L.length} 筆修改還沒同步到 Google 試算表，點一下查看`); }
+  else if (b) b.remove();
+  if (show) badgeOn = true; else if (!L.length && badgeOn) { badgeOn = false; W.toast('已同步'); }
+  if (outPg && !outPg.closing) outPg.refresh();
+};
+W.outboxChanged = () => W.syncBadge();
+let outPg = null;
+function openOutbox() {
+  outPg = W.page('modal', pg => { const be = W.Store.be, L = be.pending(), t = be.nextAt();
+    pg.in.innerHTML = W.head(W.bx('x', W.I.x, '關閉'), '待同步') + `<div class="note" style="padding:0 16px 8px">這些修改已經存在這台裝置，還沒送到 Google 試算表。${be.lastErr() ? `上次失敗：${esc(be.lastErr())}。` : ''}${t > Date.now() ? `約 ${Math.max(1, Math.round((t - Date.now()) / 60e3))} 分鐘後自動重送。` : ''}</div>
+      <div class="lst">${L.map(x => `<div class="li"><span class="l"><b style="font-weight:500">${esc(OUTN[x.action] ? OUTN[x.action](x) : x.action)}</b><small>${new Date(x.at).toLocaleString('ja-JP', {dateStyle: 'short', timeStyle: 'short'})}</small></span></div>`).join('') || '<div class="li"><span class="l sub">全部都送出了</span></div>'}</div>
+      <div class="bb"><button class="pb big" data-retry ${L.length && !be.sending() ? '' : 'disabled'}>${be.sending() ? '傳送中…' : '立即重送'}</button></div>`;
+    pg.in.querySelector('[data-x]').onclick = () => pg.close();
+    pg.in.querySelector('[data-retry]').onclick = () => be.retry(); });
+  outPg.onclose = () => { outPg = null; };
+}
 (async () => { await W.Store.init(); if (W.Store.mode === 'setup') return W.openConnect(false); boot2(); })();
 }

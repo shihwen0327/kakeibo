@@ -234,7 +234,7 @@ function selfForm(src, kind, opts = {}) {
   };
 }
 
-function pdfLink(p) { return p.pdf ? `<a class="pb lnk" href="${esc(W.fileUrl(p.pdf))}" target="_blank" rel="noopener">${I.doc}<span>原始 PDF</span></a>` : ''; }
+function pdfLink(p) { return W.fileReady(p.pdf) ? `<a class="pb lnk" href="${esc(W.fileUrl(p.pdf))}" target="_blank" rel="noopener">${I.doc}<span>原始 PDF</span></a>` : ''; }
 function openSlip(id) {
   if (S.ps[id] && isSelf(S.ps[id])) return editSelf(S.ps[id]);
   W.page('push', pg => {
