@@ -22,11 +22,16 @@ W.renderData = () => {
       <button class="sr" data-exr><span class="k">匯出全部收支紀錄（CSV）</span><span class="gt">›</span></button>
       <button class="sr" data-exp><span class="k">匯出薪資明細（CSV）</span><span class="gt">›</span></button>
       <button class="sr" data-bak><span class="k">下載完整備份（JSON）</span><span class="gt">›</span></button>
+      ${W.Store.mode === 'gas' ? '<button class="sr" data-gbak><span class="k">立即備份到 Drive</span><span class="v">每月 1 日自動</span><span class="gt">›</span></button>' : ''}
       <button class="sr" data-rst><span class="k">從備份檔還原</span><span class="gt">›</span></button></div><div style="height:20px"></div>`;
   const app = W.$('#app'); W.setApp(app, h);
   app.querySelector('[data-imp]').onclick = pickCsv; W.bindRemind(app);
   app.querySelector('[data-ms]').onclick = e => W.popover(e.currentTarget, [1, 10].map(v => ({t: v === 1 ? '每月 1 日（日曆月）' : '每月 10 日（10 日到下月 9 日）', f: () => { S.meta.settings.monthStart = v; W.saveMeta(); W.R.mk = null; W.R.sy = null; W.transition(() => W.render(), 'fade', {quiet: true}); }})));
   app.querySelector('[data-bak]').onclick = () => { W.exportBackup(); W.toast('已下載備份檔'); };
+  const gb = app.querySelector('[data-gbak]'); if (gb) gb.onclick = async () => { if (gb.disabled) return; gb.disabled = true; const v = gb.querySelector('.v'), v0 = v.textContent; v.textContent = '備份中…';
+    try { const j = await W.Store.be.call('backupNow'); W.toast(`已備份到 Drive「Wen 記帳／備份」：${j.name}`); }
+    catch (e) { W.toast(/不支援的動作/.test(e.message) ? 'Apps Script 還是舊版：請照 README 更新 Code.gs 並重新部署' : '備份失敗：' + e.message); }
+    finally { gb.disabled = false; v.textContent = v0; } };
   app.querySelector('[data-rst]').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
     i.onchange = async () => { const f = i.files[0]; if (!f) return; let o; try { o = await W.readBackup(f); } catch (e) { return W.toast(e.message || '讀不到這個檔案'); }
       W.confirm('從備份檔還原？', `薪資單等 ${o.slips.length} 筆、收支 ${o.recs.length} 筆（${(o.at || '').slice(0, 10)} 匯出）。同一筆會被備份蓋過，目前多出來的資料保留。`, '還原', async () => {

@@ -8,6 +8,9 @@
  *  3. 部署 → 新增部署作業 → 類型「網頁應用程式」→ 執行身分「我」、存取權「所有人」→ 部署，複製網址。
  *  4. 在 App 輸入網址和密碼。
  * 沒有密碼的人打不開資料；密碼只存在你的裝置上。
+ *
+ * 自動備份（每月 1 日凌晨 3 點，存到 Drive「Wen 記帳／備份」，只留最新 12 份）：
+ *  更新這個檔案後，上方選「setupBackup」→ 執行一次（會要求「管理觸發條件」的權限）。重複執行不會建出第二個。
  */
 const SHEETS = {
   rec: {name: '收支紀錄', head: ['UUID', '日期', '收支', '類別', '大類別', '金額', '幣別', '成員', '帳戶', '標籤', '備註', '每日家計簿最後更新']},
@@ -58,8 +61,41 @@ const ACTIONS = {
     const name = String(req.folder || '其他'); const it = root.getFoldersByName(name); const folder = it.hasNext() ? it.next() : root.createFolder(name);
     const blob = Utilities.newBlob(Utilities.base64Decode(req.base64), req.mime || 'application/octet-stream', req.name || 'file');
     const f = folder.createFile(blob); return {id: f.getId(), url: f.getUrl()};
-  }
+  },
+  backupNow: () => backup_()   // App「資料」頁的「立即備份到 Drive」
 };
+
+/* ---- 自動備份：跟 App「下載完整備份」同格式（app:'wen-kakeibo', v:1, meta, slips, recs＝packRec 陣列） ---- */
+const BACKUP_KEEP = 12;
+function backupMonthly() {
+  const lock = LockService.getScriptLock(); lock.waitLock(60000);   // 跟 App 的寫入錯開
+  try { const r = backup_(); Logger.log('已備份：' + r.name + '（收支 ' + r.recs + ' 筆、薪資單等 ' + r.slips + ' 筆；保留 ' + r.kept + ' 份）'); return r; }
+  finally { lock.releaseLock(); }
+}
+function setupBackup() {
+  const has = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'backupMonthly');
+  if (has) { Logger.log('已經設定過每月自動備份，不再新增。'); return; }
+  ScriptApp.newTrigger('backupMonthly').timeBased().onMonthDay(1).atHour(3).inTimezone('Asia/Tokyo').create();
+  Logger.log('已設定：每月 1 日凌晨 3 點自動備份到 Drive「Wen 記帳／備份」。');
+}
+function backup_() {
+  const ss = ss_(); const metaRow = rows_(sheet_(ss, 'meta')).find(r => r[0] === 'meta');
+  const o = {app: 'wen-kakeibo', v: 1, at: new Date().toISOString(), meta: metaRow ? JSON.parse(metaRow[1]) : null,
+    slips: rows_(sheet_(ss, 'slip')).map(slipFromRow_), recs: rows_(sheet_(ss, 'rec')).map(recFromRow_).map(packRec_)};
+  const folder = backupFolder_(), name = 'wen-kakeibo-backup-' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd') + '.json';
+  const same = folder.getFilesByName(name); while (same.hasNext()) same.next().setTrashed(true);   // 同一天再備份：換成新的
+  const f = folder.createFile(Utilities.newBlob(JSON.stringify(o), 'application/json', name));
+  const files = []; const it = folder.getFiles();
+  while (it.hasNext()) { const x = it.next(); if (/^wen-kakeibo-backup-\d{8}\.json$/.test(x.getName())) files.push(x); }
+  files.sort((a, b) => a.getName() < b.getName() ? 1 : -1);   // 新的在前（檔名含日期）
+  files.slice(BACKUP_KEEP).forEach(x => x.setTrashed(true));    // 較舊的移到垃圾桶
+  return {name: name, id: f.getId(), kept: Math.min(files.length, BACKUP_KEEP), recs: o.recs.length, slips: o.slips.length};
+}
+function backupFolder_() {
+  const root = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER_ID'));
+  const it = root.getFoldersByName('備份'); return it.hasNext() ? it.next() : root.createFolder('備份');
+}
+function packRec_(r) { return [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd]; }
 
 /* ---- 試算表工具 ---- */
 function ss_() { const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID'); if (!id) throw new Error('還沒執行 setup'); return SpreadsheetApp.openById(id); }
