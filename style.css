@@ -567,3 +567,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 
 /* 底部分頁推移：舊頁複製一份固定在畫面上推出（在分頁列下面） */
 .pushold{position:fixed;top:0;bottom:0;z-index:4;pointer-events:none;overflow:hidden}
+/* 小分頁疊上去推入：舊層（複製＋黑色遮罩）、新層背景；clip-path 只讓陰影往左右出去，不往上下蓋到主分段 */
+.spo,.spb{position:absolute;left:0;right:0;pointer-events:none}
+.spo{overflow:hidden}.spoi{display:flow-root}.spm{position:absolute;inset:0;background:#000;opacity:0}
+.spb{clip-path:inset(0 -48px)}
+.mseg{position:relative;z-index:1}   /* 主分段（含往下的玻璃陰影）疊在推入層上面，推入中外觀不變 */

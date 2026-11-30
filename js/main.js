@@ -33,7 +33,7 @@ W.setTab = t => { if (t === W.U.tab) return; const dir = TABS.indexOf(t) > TABS.
 /* 內容區左右滑：換月份／年份（有 ‹ › 的頁面）。內容跟著手指，放開超過 30% 寬度或速度夠快就換，否則彈回；垂直捲動優先 */
 {
   const app = W.$('#app'); let nodes = null, btns = null;
-  const kids = () => [...app.children].filter(c => !c.matches('.top, .banner, .mseg, .slold'));
+  const kids = () => [...app.children].filter(c => !c.matches('.top, .banner, .mseg, .slold, .xfold, .spo, .spb'));
   const ok = b => b && !b.disabled && b.dataset.y !== '';
   W.drag(app, {axis: 'x',
     start: (e, t) => { const nav = app.querySelector(':scope > .pnav'); if (!nav || e.target.closest('.scroll, .top, .mseg, input, select, textarea, .swr')) return false;

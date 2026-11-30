@@ -122,7 +122,7 @@ W.renderSalary = () => {
   app.querySelectorAll('[data-f]').forEach(s => s.onchange = () => { const f = s.dataset.f, v = s.value;
     if (f === 'year') { U.lyear = v; U.fm = undefined; U.to = ''; } else if (f === 'co') { U.co = v; U.fm = undefined; U.to = ''; } else if (f === 'fm') { U.fm = v; U.to = ''; } else U.to = v;
     W.render({patch: true}); });
-  app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { if (!b.classList.contains('on')) W.transition(() => { U.sub = b.dataset.sub; W.render(); }, W.segDir(b)); });
+  app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { if (!b.classList.contains('on')) W.transition(() => { U.sub = b.dataset.sub; W.render(); }, W.segPushDir(b)); });
   app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { U.view = b.dataset.view; W.render({patch: true}); });
   app.querySelectorAll('[data-co]').forEach(b => b.onclick = () => W.transition(() => { U.sub = 'ls'; U.lyear = U.year; U.co = b.dataset.co; U.fm = undefined; U.to = ''; W.render(); }, 'left'));
   app.querySelectorAll('[data-ps]').forEach(r => r.onclick = () => { if (r.closest(".swr.open")) return W.swClose(); openSlip(r.dataset.ps); });   // 打開的列點一下＝收回

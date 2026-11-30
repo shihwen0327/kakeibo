@@ -37,7 +37,7 @@ W.countUp = (el, to, fmt = v => Math.round(v).toLocaleString('ja-JP')) => {
 const sigs = {}, cntPrev = {}; let animOn = false;
 W.changed = (key, sig) => { const had = key in sigs, c = sigs[key] !== sig; sigs[key] = sig; return !W.reduced() && (!had || (c && animOn)); };
 W.resetFx = tab => { for (const o of [sigs, cntPrev]) for (const k of Object.keys(o)) if (!tab || k.startsWith(tab + ':')) delete o[k]; };
-W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { if (el.closest('.slold')) return;
+W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { if (el.closest('.slold, .spo')) return;
   const k = ((W.U && W.U.tab) || '') + ':' + el.dataset.count, to = +el.dataset.val, cur = el.dataset.cur || 'JPY', had = k in cntPrev;
   el._v = had ? (animOn ? cntPrev[k] : to) : 0; cntPrev[k] = to; W.countUp(el, to, v => W.amt(v, cur)); });
 
@@ -48,31 +48,65 @@ W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { if (e
  *   其他：直接換（同頁小操作用 W.render({patch:true})，被換掉的區塊在 W.patch 裡交叉淡化）
  * opts.quiet：圖表、數字不重播（存檔、匯入後）；opts.top：捲回頂端 */
 const run = (update, opts = {}) => { animOn = !opts.quiet; try { update(); } finally { animOn = false; } if (opts.top) window.scrollTo({top: 0, behavior: 'instant'}); };
-W.transition = (update, dir, opts = {}) => (dir === 'pushL' || dir === 'pushR') ? push(update, dir, opts) : (dir === 'left' || dir === 'right' || dir === 'tab') ? xfade(update, dir, opts) : run(update, opts);
+W.transition = (update, dir, opts = {}) => (dir === 'segL' || dir === 'segR') ? segPush(update, dir, opts) : (dir === 'pushL' || dir === 'pushR') ? push(update, dir, opts) : (dir === 'left' || dir === 'right' || dir === 'tab') ? xfade(update, dir, opts) : run(update, opts);
 /* 底部四個分頁：整頁（含標題列）從旁邊推入、舊頁同步推出，兩頁並排移動、不重疊、不淡化 → 沒有殘影。
    'pushL'：新頁從右邊進來（往右邊的分頁）；'pushR'：從左邊進來。時間 --dur-tab、緩入緩出（--ease-tab），不搶眼 */
 let pushCur = null;
 function push(update, dir, opts = {}) {
-  const app = document.getElementById('app'); if (pushCur) pushCur.cancel();
+  const app = document.getElementById('app'); if (pushCur) pushCur.cancel(); if (spCur) spCur.finish();
   if (!app || !app.children.length || document.hidden || W.reduced()) return run(update, opts);
   const sy = window.scrollY, r = app.getBoundingClientRect();
   // 舊頁：照目前畫面的樣子複製一份，固定在畫面上（標題列一樣停在最上面）
   const old = document.createElement('div'); old.className = 'pushold'; old.setAttribute('aria-hidden', 'true'); old.inert = true;
   old.style.left = r.left + 'px'; old.style.width = r.width + 'px';
   const inner = document.createElement('div'); inner.style.transform = `translateY(${-sy}px)`; inner.style.paddingTop = getComputedStyle(app).paddingTop; old.append(inner);
-  for (const c of app.children) { if (c.matches('.slold, .xfold')) continue; const k = c.cloneNode(true); k.removeAttribute('id'); k.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  for (const c of app.children) { if (c.matches('.slold, .xfold, .spo, .spb')) continue; const k = c.cloneNode(true); k.removeAttribute('id'); k.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
     k.classList.remove('xfn'); k.style.opacity = ''; k.style.transform = ''; if (c.matches('.top')) { k.style.position = 'relative'; k.style.top = sy + 'px'; } inner.append(k); }
   if (slideCur) { slideCur.cancel(); slideCur = null; }
   run(update, opts); document.body.append(old);
-  const Wd = r.width, sg = dir === 'pushL' ? -1 : 1, D = ms('--dur-tab'), E = cssv('--ease-tab') || 'ease-in-out', nw = [...app.children].filter(c => !c.matches('.slold, .xfold'));
+  const Wd = r.width, sg = dir === 'pushL' ? -1 : 1, D = ms('--dur-tab'), E = cssv('--ease-tab') || 'ease-in-out', nw = [...app.children].filter(c => !c.matches('.slold, .xfold, .spo, .spb'));
   const as = [old.animate([{transform: 'translateX(0)'}, {transform: `translateX(${sg * Wd}px)`}], {duration: D, easing: E, fill: 'forwards'}),
     ...nw.map(c => c.animate([{transform: `translateX(${-sg * Wd}px)`}, {transform: 'translateX(0)'}], {duration: D, easing: E}))];
   let done = false; const fin = () => { if (done) return; done = true; old.remove(); if (pushCur === s) pushCur = null; };
   const s = pushCur = {cancel: () => { as.forEach(a => a.finish()); fin(); }};
   Promise.all(as.map(a => a.finished.catch(() => {}))).then(fin); xfGuard(as, fin, D);
 }
+/* 小分頁（主分段：薪資 總覽／明細／稅金、收支 全部／支出／收入、彙總 支出／收入）：新內容「疊上去推入」
+ * 'segL'：新內容從右邊進來（點的選項在目前選項右邊）；'segR'：從左邊進來
+ * 新層（.spb 不透明背景＋內容區每個區塊）全程 opacity 1，translateX(±100%)→0，前緣有陰影；
+ * 舊層（.spo 裡的複製）全程 opacity 1，0→∓30%，上面黑色遮罩 0→.35。兩層、遮罩同時開始、同時結束（--dur-l、--ease）。
+ * 新層的背景跟頁面背景（--bg-glow＋--bg）一樣，依新層在視窗中的位置算好 background-size／position（iOS 不支援 background-attachment:fixed），
+ * 停下那一刻跟頁面背景完全重合；結束時拿掉 .spo／.spb、清掉 transform，畫面不會變。標題列、主分段不動。 */
+let spCur = null;
+W.segPushDir = b => W.segDir(b) === 'left' ? 'segL' : 'segR';
+function segPush(update, dir, opts = {}) {
+  if (spCur) spCur.finish();   // 動畫中又點：目前這次立刻完成，再開始新的（不會疊出三層）
+  if (slideCur) { slideCur.cancel(); slideCur = null; }
+  const app = document.getElementById('app'), cur = app ? contentOf(app) : [];
+  if (!app || !cur.length || document.hidden || W.reduced()) return run(update, {...opts, top: true});
+  const r0 = cur[0].getBoundingClientRect(), olds = cur.map(c => { const k = c.cloneNode(true); k.removeAttribute('id'); k.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); k.classList.remove('xfn'); k.style.transform = ''; k.style.opacity = ''; return k; });
+  run(update, {...opts, top: true});
+  const nw = contentOf(app); if (!nw.length) return;
+  const prev = nw[0].previousElementSibling, ct = prev ? prev.offsetTop + prev.offsetHeight : 0;   // 內容區的上緣（主分段／提示列下面）
+  const ar = app.getBoundingClientRect(), T = ar.top + ct, H = Math.max(0, document.documentElement.clientHeight - T), Wd = app.clientWidth;
+  const mk = (cls, css) => { const d = document.createElement('div'); d.className = cls; d.setAttribute('aria-hidden', 'true'); d.style.cssText = css; return d; };
+  const box = `top:${ct}px;height:${H}px`;
+  const spo = mk('spo', box), spoi = mk('spoi', ''), spm = mk('spm', ''); spo.inert = true; spoi.append(...olds); spo.append(spoi, spm);
+  const from = dir === 'segL' ? 1 : -1;
+  const spb = mk('spb', `${box};background-color:var(--bg);background-image:var(--bg-glow);background-repeat:no-repeat;background-size:${document.documentElement.clientWidth}px ${document.documentElement.clientHeight}px;background-position:${-ar.left}px ${-T}px;box-shadow:${from > 0 ? '-8px' : '8px'} 0 24px rgba(0,0,0,.5)`);
+  app.insertBefore(spo, nw[0]); app.insertBefore(spb, nw[0]);   // DOM 順序＝疊的順序：舊層 → 新層背景 → 新內容
+  const dy = r0.top - olds[0].getBoundingClientRect().top;   // 舊層停在原本的捲動位置
+  const D = ms('--dur-l'), E = EASE(), X = from * Wd, o = {duration: D, easing: E};
+  const as = [spb.animate([{transform: `translateX(${X}px)`}, {transform: 'translateX(0)'}], o),
+    ...nw.map(c => c.animate([{transform: `translateX(${X}px)`}, {transform: 'translateX(0)'}], o)),
+    spoi.animate([{transform: `translate(0,${dy}px)`}, {transform: `translate(${-from * .3 * Wd}px,${dy}px)`}], {...o, fill: 'forwards'}),
+    spm.animate([{opacity: 0}, {opacity: .35}], {...o, fill: 'forwards'})];
+  let done = false; const fin = () => { if (done) return; done = true; spo.remove(); spb.remove(); if (spCur === s) spCur = null; };
+  const s = spCur = {finish: () => { as.forEach(a => { try { a.finish(); } catch (e) {} }); fin(); }};
+  Promise.all(as.map(a => a.finished.catch(() => {}))).then(fin); xfGuard(as, fin, D);
+}
 // 固定不動的部分：標題列、提示列、主分段按鈕；其餘是內容區
-const isFixed = c => c.matches('.top, .banner, .mseg, .slold, .xfold');
+const isFixed = c => c.matches('.top, .banner, .mseg, .slold, .xfold, .spo, .spb');
 const contentOf = app => [...app.children].filter(c => !isFixed(c));
 // 交叉淡化期間：#app 加 .xfing（isolation + 卡片改用不靠 backdrop-filter 的玻璃底色，見 style.css），全部結束才拿掉
 // 交叉淡化時加亮混合的卡片看不到頁面背景（backdrop-filter 失效），淡化結束恢復模糊時會輕輕跳一下 →
@@ -142,7 +176,7 @@ W.slide = (update, dir, opts) => xfade(update, dir, opts);
 // 同一頁的小操作：只換有變的區塊（最上層區塊用 data-k 對應，沒有 data-k 就用順序）；HTML 相同的保留舊節點。
 // 換掉的區塊、以及因此被擠動位置的區塊：舊樣子複製一份留在原位置淡出、新樣子淡入（加亮混合、--dur-s、不位移）；位置沒動又沒變的區塊完全不碰
 W.patch = (box, html) => {
-  const skip = c => c.classList.contains('slold') || c.classList.contains('xfold');
+  const skip = c => c.matches('.slold, .xfold, .spo, .spb');
   const t = document.createElement('template'); t.innerHTML = html;
   const before = [...box.children].filter(c => !skip(c)), old = new Map(); before.forEach((c, i) => old.set(c.dataset.k || '#' + i, c));
   const out = [...t.content.children].map((n, i) => { const o = old.get(n.dataset.k || '#' + i), src = n.outerHTML; if (o && o._src === src) return o; n._src = src; return n; });
@@ -173,7 +207,7 @@ W.navDir = b => b === b.parentElement.querySelector('.ar') ? 'right' : 'left';
 // 分段按鈕：選中的亮塊（.segi）用 transform 從舊位置滑到新位置（0.25 秒）
 const segPos = {};
 W.segFx = root => root.querySelectorAll('.segc, .cap.seg').forEach(c => {
-  if (c.closest('.slold')) return;
+  if (c.closest('.slold, .spo')) return;
   const on = c.querySelector(':scope > button.on'); if (!on) return;
   const a0 = [...c.querySelector(':scope > button').attributes].find(a => a.name.startsWith('data-'));
   const key = (W.U && W.U.tab || '') + ':' + (a0 ? a0.name : '') + ':' + [...c.querySelectorAll(':scope > button')].length;

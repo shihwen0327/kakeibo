@@ -98,7 +98,7 @@ W.renderRecords = () => {
   app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => W.transition(() => { R.mk = W.shiftKey(R.mk, +x.dataset.m); R.sel = null; W.render(); }, +x.dataset.m > 0 ? 'left' : 'right'));
   app.querySelector('[data-today]').onclick = () => W.transition(() => { R.mk = W.monthKey(W.today()); R.sel = null; W.render(); });
   app.querySelectorAll('[data-cur]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.cur = x.dataset.cur; R.sel = null; W.render(); }, W.segDir(x)));
-  app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.kind = x.dataset.kind === 'all' ? 'all' : +x.dataset.kind; R.sel = null; W.render(); }, W.segDir(x)));
+  app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.kind = x.dataset.kind === 'all' ? 'all' : +x.dataset.kind; R.sel = null; W.render(); }, W.segPushDir(x)));
   app.querySelector('[data-s]').onclick = openSearch;
 };
 function openSearch() {
@@ -157,7 +157,7 @@ W.renderSummary = () => {
   app.querySelectorAll('[data-tgl]').forEach(td => { const go = () => { setOpen(td.dataset.tgl, !R.sopen.has(td.dataset.tgl)); label(); };
     td.onclick = go; td.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
   app.querySelectorAll('[data-y]').forEach(x => x.onclick = () => { if (x.dataset.y) W.transition(() => { R.sy = x.dataset.y; W.render(); }, W.navDir(x)); });
-  app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.skind = +x.dataset.kind; W.render(); }, W.segDir(x)));
+  app.querySelectorAll('[data-kind]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.skind = +x.dataset.kind; W.render(); }, W.segPushDir(x)));
   app.querySelectorAll('[data-scur]').forEach(x => x.onclick = () => !x.classList.contains('on') && W.transition(() => { R.scur = x.dataset.scur; W.render(); }, W.segDir(x)));
   app.querySelectorAll('[data-cell]').forEach(td => { if (!td.textContent) return; td.classList.add('tap'); td.onclick = () => { const [g, c, k] = td.dataset.cell.split('|'); const [a, b] = W.monthRange(k);
     const M = L.filter(r => (r.p || r.c) === g && (!c || r.c === c) && r.d >= a && r.d <= b);
