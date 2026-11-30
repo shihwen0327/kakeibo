@@ -84,7 +84,7 @@ W.renderSalary = () => {
         const cell = (o, k) => { const v = (o || {})[k]; return `<td class="n">${v == null || v === '' ? '<span class="dim">—</span>' : yen(v)}</td>`; };
         h += `<div class="scroll grid"><table class="tbl mt dt"><thead>
           <tr class="grp"><th></th><th class="n gp" colspan="${PC.length + 1}">支給</th><th class="n gd" colspan="${DC.length + 1}">控除</th><th></th></tr>
-          <tr><th>月分</th>${PC.map(k => `<th class="n">${esc(k)}</th>`).join('')}<th class="n">總支給額</th>${DC.map(k => `<th class="n">${esc(k)}</th>`).join('')}<th class="n">控除合計</th><th class="n">差引支給額</th></tr></thead><tbody>`;
+          <tr><th>月分</th>${PC.map(k => `<th class="n">${itemBtn(Q[0], 'pay', k)}</th>`).join('')}<th class="n">總支給額</th>${DC.map(k => `<th class="n">${itemBtn(Q[0], 'deduct', k)}</th>`).join('')}<th class="n">控除合計</th><th class="n">差引支給額</th></tr></thead><tbody>`;
         for (const p of R) h += `<tr data-ps="${esc(p.id)}" tabindex="0"><td>${p.kind !== '給与' ? tag(p) : esc(label(p))}<div class="co">${md(p.payDate)}</div></td>${PC.map(k => cell(p.pay, k)).join('')}<td class="n b">${yen(p.gross)}</td>${DC.map(k => cell(p.deduct, k)).join('')}<td class="n b">${yen(p.deduction)}</td><td class="n green b">${yen(p.net)}</td></tr>`;
         h += `</tbody><tfoot><tr><td>合計</td>${PC.map(k => `<td class="n">${yen(sm(p => (p.pay || {})[k]))}</td>`).join('')}<td class="n">${yen(sm(p => p.gross))}</td>${DC.map(k => `<td class="n">${yen(sm(p => (p.deduct || {})[k]))}</td>`).join('')}<td class="n">${yen(sm(p => p.deduction))}</td><td class="n green">${yen(sm(p => p.net))}</td></tr></tfoot></table></div>`;
       }
@@ -183,13 +183,34 @@ function slipDetail(p, cmp = true) {
     return r; };
   const sum3 = (lab, k, cls = '') => `<div><small>${lab}</small><b class="${cls}">${yen(p[k])}</b>${pv ? dlt(p[k], pv[k]) : ''}</div>`;
   return `${w.length ? `<div class="banner">${w.map(esc).join('<br>')}</div>` : ''}
-    ${pv ? `<div class="note cmpn">跟上一份（${esc(pv.payDate)} ${pv.kind === '給与' && pv.workMonth ? `${+pv.workMonth.slice(5, 7)}月分` : esc(pv.title || pv.kind)}）比。</div>` : ''}
+    ${pv ? `<div class="note cmpn">跟上一份（${esc(pv.payDate)} ${pv.kind === '給与' && pv.workMonth ? `${+pv.workMonth.slice(5, 7)}月分` : esc(pv.title || pv.kind)}）比。點項目名稱看歷月走勢。</div>` : ''}
     <div class="g4 c3">${sum3('總支給', 'gross')}${sum3('控除合計', 'deduction')}${sum3('實領', 'net', 'green')}</div>
     <div class="sec">支給</div><div class="card"><table class="tbl sm">${tbl('pay')}<tr class="tt"><td>總支給額</td><td class="n">${yen(p.gross)}${pv ? dlt(p.gross, pv.gross) : ''}</td></tr></table></div>
     <div class="sec">控除</div><div class="card"><table class="tbl sm">${tbl('deduct', 'red')}<tr class="tt"><td>控除合計</td><td class="n red">${yen(p.deduction)}${pv ? dlt(p.deduction, pv.deduction) : ''}</td></tr></table></div>
     ${Object.keys(p.attendance || {}).length ? `<div class="sec">勤怠</div><div class="card"><table class="tbl sm">${Object.entries(p.attendance).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${esc(v)}</td></tr>`).join('')}</table></div>` : ''}
     ${p.note ? `<div class="note" style="padding:0 16px">${esc(p.note)}</div>` : ''}`;
 }
+
+/* 單一項目的歷史走勢：點薪資單明細、逐項表的項目名稱 → 從底部升起，折線圖（依支払日）＋每個月的金額；可切換「這家公司」／「全部公司（同名項目）」 */
+function openItem(co, grp, key) {
+  let all = false;
+  W.page('modal', pg => {
+    const L = W.slips().filter(p => (all || p.company === co) && p[grp] && key in p[grp] && p[grp][key] !== '' && p[grp][key] != null);
+    const lab = p => `${p.payDate.slice(2, 4)}/${+p.payDate.slice(5, 7)}`, vals = L.map(p => +p[grp][key] || 0);
+    const tot = vals.reduce((a, v) => a + v, 0), many = new Set(L.map(p => p.company)).size > 1;
+    pg.in.innerHTML = W.head(W.bx('x', I.x, '關閉'), key) + `<div class="segc sm itseg" style="width:min(320px,calc(100% - 32px))">${[['0', '這家公司'], ['1', '全部公司（同名項目）']].map(([v, t]) => `<button data-ita="${v}" class="${String(+all) === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="sub" style="text-align:center;font-size:13px;margin:-2px 0 8px">${all ? '所有公司' : esc(short(co))}・${grp === 'pay' ? '支給' : '控除'}・${L.length} 份</div>
+      <div class="card"><div class="fig" id="itFig" style="height:190px"></div></div>
+      <div class="lst">${L.slice().reverse().map(p => `<div class="li"><span class="l"><b style="font-weight:500">${W.ymd(p.payDate.replace(/-/g, ''))} ${dLbl(p)}${p.kind !== '給与' ? ' ' + tag(p) : ''}</b><small>${esc(slipName(p))}${many ? '・' + esc(short(p.company)) : ''}</small></span><span class="r"><b class="num">${yen(p[grp][key])}</b></span></div>`).join('') || '<div class="li"><span class="l sub">沒有資料</span></div>'}</div>
+      ${L.length ? `<div class="note" style="padding:8px 16px">合計 ${yen(tot)}・平均 ${yen(tot / L.length)}。換公司後名稱不同的項目不合併。</div>` : ''}<div style="height:24px"></div>`;
+    pg.in.querySelector('[data-x]').onclick = () => pg.close();
+    pg.in.querySelectorAll('[data-ita]').forEach(b => b.onclick = () => { if (String(+all) === b.dataset.ita) return; all = b.dataset.ita === '1'; pg.refresh(); });
+    requestAnimationFrame(() => W.lineChart(pg.in.querySelector('#itFig'), L.map(lab), vals, {color: grp === 'pay' ? '#5fd07a' : '#ff8a65'}));
+  });
+}
+W.openItem = openItem;
+// 項目名稱（任何頁面、明細頁裡）：委派點擊
+document.addEventListener('click', e => { const b = e.target.closest('[data-itk]'); if (!b) return; e.stopPropagation(); openItem(b.dataset.itc, b.dataset.itg, b.dataset.itk); }, true);
 
 /* 明細清單左滑：露出「編輯」「刪除」，列跟著手指；放開超過按鈕寬度一半就停在打開，否則彈回；點別處或捲動時收回 */
 {

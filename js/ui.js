@@ -316,5 +316,20 @@ W.barChart = (el, labels, series, opts = {}) => { const sig = JSON.stringify([la
   labels.forEach((lb, i) => { if (i % step === 0 || i === n - 1) s += `<text x="${L + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#8e8e93">${esc(lb)}</text>`; });
   return s + '</svg>';
 }); };
+/* 折線圖：vals 可有 null（斷開）；opts.neg＝負值的點用紅色（結餘用）；opts.color 線色 */
+W.lineChart = (el, labels, vals, opts = {}) => { const color = opts.color || '#3d8bfd', sig = JSON.stringify([labels, vals, color]);
+  if (el._lsig === sig && el.querySelector('svg')) return; el._lsig = sig;
+  W.drawFig(el, (Wd, H) => {
+    const L = 44, R = 12, T = 12, B = 26, n = labels.length; if (!n) return '';
+    const vs = vals.filter(v => v != null), lo = Math.min(0, ...vs), hi = Math.max(1, ...vs), tk = W.ticks(lo, hi), t0 = tk[0], t1 = tk.at(-1);
+    const x = i => n === 1 ? (L + Wd - R) / 2 : L + i * (Wd - L - R) / (n - 1), y = v => T + (t1 - v) / (t1 - t0 || 1) * (H - T - B);
+    let s = `<svg viewBox="0 0 ${Wd} ${H}">`;
+    for (const v of tk) s += `<line x1="${L}" x2="${Wd - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 && t0 < 0 ? '#636366' : '#2c2c2e'}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#8e8e93">${W.wan(v)}</text>`;
+    const segs = [[]]; vals.forEach((v, i) => { if (v == null) { if (segs.at(-1).length) segs.push([]); } else segs.at(-1).push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`); });
+    for (const g of segs) if (g.length) s += `<polyline points="${g.join(' ')}" fill="none" stroke="${color}" stroke-width="2"/>`;
+    vals.forEach((v, i) => { if (v != null) s += `<circle cx="${x(i)}" cy="${y(v)}" r="3.2" fill="${opts.neg && v < 0 ? '#ff5b55' : color}"><title>${esc(labels[i])} ${W.yen(v)}</title></circle>`; });
+    const step = Math.ceil(n / (Wd < 420 ? 6 : 12));
+    labels.forEach((lb, i) => { if (i % step === 0 || i === n - 1) s += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#8e8e93">${esc(lb)}</text>`; });
+    return s + '</svg>'; }); };
 W.legend = items => `<div class="lgd">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('')}</div>`;
 }
