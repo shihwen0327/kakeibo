@@ -594,3 +594,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .rmd{border:.5px solid rgba(255,214,10,.35)}.rmi+.rmi{margin-top:12px;padding-top:12px;border-top:.5px solid var(--hair)}
 .rmi b{display:block;font-size:16px}.rmi b::before{content:"🔔 "}.rmi .note{margin:4px 0 8px}
 .rmb{display:flex;align-items:center;gap:14px}.pb.sm{height:34px;padding:0 14px;font-size:14px}
+/* 薪資單：跟上一份比 */
+.dlt{display:block;font-size:12px;font-weight:600;line-height:1.2}.dlt.up{color:var(--green)}.dlt.dn{color:var(--red)}.dlt.eq{color:var(--sub2)}
+.g4 .dlt{margin-top:2px}.tagb.tagn{margin-left:6px;background:rgba(48,209,88,.18);color:var(--green)}.tagb.tagg{margin-left:6px;background:rgba(142,142,147,.2);color:var(--sub)}
+tr.gone td{color:var(--sub)}.cmpn{padding:0 16px 6px}
+.itm{font:inherit;color:inherit;text-align:left;text-decoration:underline dotted rgba(255,255,255,.35);text-underline-offset:3px}

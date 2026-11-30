@@ -169,14 +169,24 @@ function monthDetail(p) {
   else t = `${rows(p.deduct, W.isTax) || '<tr><td class="sub">這份沒有扣稅</td><td></td></tr>'}<tr class="tt"><td>稅金合計</td><td class="n">${yen(OV.tax[1](p))}</td></tr>`;
   return `<div class="mxh"><span>${esc(slipName(p))}・${esc(short(p.company))}・${md(p.payDate)} ${dLbl(p)}</span><button class="lk" data-ps="${esc(p.id)}">完整明細 ›</button></div><table class="tbl sm">${t}</table>`;
 }
-/* 一份薪資單的細項（明細頁單月、薪資單頁共用） */
-function slipDetail(p) {
-  const w = W.checkSlip(p);
-  const tbl = (o, cls) => Object.entries(o || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n ${cls || ''}">${yen(v)}</td></tr>`).join('');
+/* 一份薪資單的細項（明細頁單月、薪資單頁共用）
+ * 跟同公司、同種類的上一份比：每個項目旁邊顯示差額（增加 綠 ▲、減少 紅 ▼）、新出現的標「新」、上一份有這次沒有的列在最下面「本月沒有」；第一份不顯示 */
+const prevSlip = p => W.slips().filter(q => q.id !== p.id && q.company === p.company && q.kind === p.kind && q.payDate < p.payDate).at(-1) || null;
+W.prevSlip = prevSlip;
+const dlt = (v, pv) => { if (pv == null) return ''; const d = (+v || 0) - (+pv || 0); return d ? `<small class="dlt ${d > 0 ? 'up' : 'dn'}">${d > 0 ? '▲' : '▼−'}${yen(Math.abs(d))}</small>` : '<small class="dlt eq">±0</small>'; };
+const itemBtn = (p, grp, k) => `<button class="itm" data-itk="${esc(k)}" data-itg="${grp}" data-itc="${esc(p.company)}">${esc(k)}</button>`;
+function slipDetail(p, cmp = true) {
+  const w = W.checkSlip(p), pv = cmp ? prevSlip(p) : null;
+  const tbl = (grp, cls) => { const o = p[grp] || {}, po = pv ? pv[grp] || {} : null;
+    let r = Object.entries(o).map(([k, v]) => `<tr><td>${itemBtn(p, grp, k)}${po && !(k in po) ? '<span class="tagb tagn">新</span>' : ''}</td><td class="n ${cls || ''}">${yen(v)}${po && k in po ? dlt(v, po[k]) : ''}</td></tr>`).join('');
+    if (po) r += Object.entries(po).filter(([k, v]) => !(k in o) && +v).map(([k, v]) => `<tr class="gone"><td>${itemBtn(p, grp, k)}<span class="tagb tagg">本月沒有</span></td><td class="n sub">上次 ${yen(v)}</td></tr>`).join('');
+    return r; };
+  const sum3 = (lab, k, cls = '') => `<div><small>${lab}</small><b class="${cls}">${yen(p[k])}</b>${pv ? dlt(p[k], pv[k]) : ''}</div>`;
   return `${w.length ? `<div class="banner">${w.map(esc).join('<br>')}</div>` : ''}
-    <div class="g4 c3"><div><small>總支給</small><b>${yen(p.gross)}</b></div><div><small>控除合計</small><b>${yen(p.deduction)}</b></div><div><small>實領</small><b class="green">${yen(p.net)}</b></div></div>
-    <div class="sec">支給</div><div class="card"><table class="tbl sm">${tbl(p.pay)}<tr class="tt"><td>總支給額</td><td class="n">${yen(p.gross)}</td></tr></table></div>
-    <div class="sec">控除</div><div class="card"><table class="tbl sm">${tbl(p.deduct, 'red')}<tr class="tt"><td>控除合計</td><td class="n red">${yen(p.deduction)}</td></tr></table></div>
+    ${pv ? `<div class="note cmpn">跟上一份（${esc(pv.payDate)} ${pv.kind === '給与' && pv.workMonth ? `${+pv.workMonth.slice(5, 7)}月分` : esc(pv.title || pv.kind)}）比。</div>` : ''}
+    <div class="g4 c3">${sum3('總支給', 'gross')}${sum3('控除合計', 'deduction')}${sum3('實領', 'net', 'green')}</div>
+    <div class="sec">支給</div><div class="card"><table class="tbl sm">${tbl('pay')}<tr class="tt"><td>總支給額</td><td class="n">${yen(p.gross)}${pv ? dlt(p.gross, pv.gross) : ''}</td></tr></table></div>
+    <div class="sec">控除</div><div class="card"><table class="tbl sm">${tbl('deduct', 'red')}<tr class="tt"><td>控除合計</td><td class="n red">${yen(p.deduction)}${pv ? dlt(p.deduction, pv.deduction) : ''}</td></tr></table></div>
     ${Object.keys(p.attendance || {}).length ? `<div class="sec">勤怠</div><div class="card"><table class="tbl sm">${Object.entries(p.attendance).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${esc(v)}</td></tr>`).join('')}</table></div>` : ''}
     ${p.note ? `<div class="note" style="padding:0 16px">${esc(p.note)}</div>` : ''}`;
 }
