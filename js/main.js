@@ -159,5 +159,13 @@ function openOutbox() {
     pg.in.querySelector('[data-retry]').onclick = () => be.retry(); });
   outPg.onclose = () => { outPg = null; };
 }
+/* 新版本：新的 service worker 接手（controllerchange）時，底部跳出「已有新版本，點一下更新」，點了才重新載入（可能正在輸入，不自動重整）。
+   有開著的明細頁、modal、提示視窗時先不顯示，關掉後再出現。第一次安裝（原本沒有 service worker）不算 */
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) W.showUpdate(); });
+}
+W.showUpdate = () => { const f = () => { if (document.querySelector('.upd')) return; if (W.stack.length || document.querySelector('.mask')) return setTimeout(f, 700);
+  const b = document.createElement('button'); b.className = 'upd'; b.setAttribute('role', 'status'); b.textContent = '已有新版本，點一下更新'; b.onclick = () => location.reload(); document.body.append(b); }; f(); };
 (async () => { await W.Store.init(); if (W.Store.mode === 'setup') return W.openConnect(false); boot2(); })();
 }
