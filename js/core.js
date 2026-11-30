@@ -304,6 +304,15 @@ W.taxYear = (y, opt = {}) => {
   const total = Math.floor(tax * 1.021 / 100) * 100;
   return {year: y, rows, inc, kyu, soc, kiso, taxable, teigaku, total, wh, diff: wh - total, est};
 };
+// 源泉徴収票 vs 同年同公司薪資單（課税分）：rows＝[項目, 票上金額, 薪資單合計]；bad＝有對不上的（另計的票不比）
+W.gensenCheck = g => {
+  const y = String(g.year), f = g.fields || {};
+  const co = slips().filter(p => p.payDate.startsWith(y) && sameCo(p.company, g.company) && p.kind !== '未払い賃金');
+  const s2 = co.reduce((a, p) => { const x = split(p); a.gross += taxableOf(p); a.nt += nontaxOf(p); a.social += x.social; a.itax += x.itax; return a; }, {gross: 0, nt: 0, social: 0, itax: 0});
+  const rows = [['支払金額', f['支払金額'], s2.gross], ['社会保険料', f['社会保険料等の金額'], s2.social], ['源泉徴収税額', f['源泉徴収税額'], s2.itax]];
+  const bad = !g.sep && co.length > 0 && rows.some(([, a, b]) => a != null && a !== '' && +a !== b);
+  return {rows, bad, nt: s2.nt, n: co.length};
+};
 // 住民税：fy 年度＝fy/6〜fy+1/5；試算依 fy-1 年收入（所得割 10%＋均等割；調整控除 2,500）
 W.JUMIN_KINTO = 5500;   // 均等割：市 3,000＋縣 1,000（部分縣另有森林／環境稅 500）＋森林環境税 1,000
 W.juminEst = fy => {

@@ -580,3 +580,13 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 /* 新版本提示（底部玻璃膠囊，在分頁列上面） */
 .upd{position:fixed;left:0;right:0;margin:0 auto;width:max-content;bottom:calc(env(safe-area-inset-bottom) + 84px);z-index:40;height:44px;padding:0 20px;border-radius:999px;font-size:15px;font-weight:600;color:#fff;white-space:nowrap;background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);box-shadow:var(--glass-hi),var(--glass-shadow);animation:updIn var(--dur) var(--ease) both}
 @keyframes updIn{from{transform:translateY(calc(200% * var(--mv)))}}
+/* 確定申告用 */
+.sk .skc{padding:4px 0 10px;border-bottom:.5px solid var(--hair)}.sk .skc:last-of-type{border-bottom:0}
+.skr{display:flex;align-items:center;gap:8px;min-height:36px}.skr .k{flex:1;color:var(--sub);font-size:14px}.skr .v{font-size:16px;text-align:right}
+.skr.skn .k{flex:none;width:4.5em}.skr.skn .v{flex:1;text-align:left;font-size:15px;word-break:break-all}
+.cpy{flex:none;height:28px;padding:0 10px;border-radius:14px;font-size:12px;font-weight:600;color:var(--blue);background:rgba(10,132,255,.14)}
+.bigr .cpy{margin-left:8px}
+.skn2{margin:10px 0 0;padding-left:1.2em;font-size:13px;color:var(--sub);line-height:1.55}.skn2 li+li{margin-top:4px}
+.banner.warnb{margin:0 16px 10px;border-radius:12px}.banner.warnb .lk{margin-left:6px}
+.flash{animation:flash 1.2s var(--ease)}@keyframes flash{0%,40%{box-shadow:0 0 0 2px var(--blue)}100%{box-shadow:0 0 0 2px transparent}}
+.sk .bigr{align-items:center}.sk .bigr b{margin-left:auto}

@@ -97,10 +97,10 @@ W.renderSalary = () => {
     if (G.length) h += `<div class="sec">源泉徴収票</div>`;
     for (const g of G) { const f = g.fields || {};
       if (g.sep) { h += `<div class="card"><div class="ch"><b>${esc(short(g.company))}<span class="tagb" style="margin-left:6px">另計</span></b><button class="lk" data-ps="${esc(g.id)}">查看 ›</button></div><table class="tbl sm tx">${Object.entries(f).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${yen(v)}</td></tr>`).join('')}</table>${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}</div>`; continue; }
-      const co = L.filter(p => W.sameCo(p.company, g.company) && p.kind !== '未払い賃金'); const s2 = co.reduce((a, p) => { const x = W.split(p); a.gross += W.taxable(p); a.nt += W.nontaxOf(p); a.social += x.social; a.itax += x.itax; return a; }, {gross: 0, nt: 0, social: 0, itax: 0});
-      const rowc = (k, a, b) => { const ok = a == null || a === b; return `<tr><td>${k}</td><td class="n">${a == null ? '—' : yen(a)}</td><td class="n">${yen(b)}</td><td class="n ${ok ? 'green' : 'red'}">${a == null ? '' : ok ? '✓' : (b - a > 0 ? '+' : '') + yen(b - a)}</td></tr>`; };
-      h += `<div class="card"><div class="ch"><b>${esc(short(g.company))}</b><button class="lk" data-ps="${esc(g.id)}">查看 ›</button></div>
-        <table class="tbl sm tx tx4"><thead><tr><th></th><th class="n">源泉徴収票</th><th class="n">薪資單（課税分）</th><th class="n">差</th></tr></thead><tbody>${rowc('支払金額', f['支払金額'], s2.gross)}${rowc('社会保険料', f['社会保険料等の金額'], s2.social)}${rowc('源泉徴収税額', f['源泉徴収税額'], s2.itax)}</tbody></table>${s2.nt ? `<div class="note">薪資單已扣掉非課税部分 ${yen(s2.nt)}（非課税手当、宿直手当每晚 4,000 円以內）。</div>` : ''}${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}</div>`; }
+      const ck = W.gensenCheck(g);
+      const rowc = (k, a, b) => { const ok = a == null || a === '' || +a === b; return `<tr><td>${k}</td><td class="n">${a == null || a === '' ? '—' : yen(a)}</td><td class="n">${yen(b)}</td><td class="n ${ok ? 'green' : 'red'}">${a == null || a === '' ? '' : ok ? '✓' : (b - a > 0 ? '+' : '') + yen(b - a)}</td></tr>`; };
+      h += `<div class="card" id="gc-${esc(g.id)}"><div class="ch"><b>${esc(short(g.company))}</b><button class="lk" data-ps="${esc(g.id)}">查看 ›</button></div>
+        <table class="tbl sm tx tx4"><thead><tr><th></th><th class="n">源泉徴収票</th><th class="n">薪資單（課税分）</th><th class="n">差</th></tr></thead><tbody>${ck.rows.map(([k, a, b]) => rowc(k, a, b)).join('')}</tbody></table>${ck.nt ? `<div class="note">薪資單已扣掉非課税部分 ${yen(ck.nt)}（非課税手当、宿直手当每晚 4,000 円以內）。</div>` : ''}${g.note ? `<div class="note">${esc(g.note)}</div>` : ''}</div>`; }
     if (!h.includes('class="card')) h += `<div class="empty" style="padding:60px 16px">這一年沒有稅金資料</div>`;
   }
 
@@ -129,6 +129,8 @@ W.renderSalary = () => {
   app.querySelectorAll('[data-swe]').forEach(b => b.onclick = e => { e.stopPropagation(); W.swClose(); editSlip(S.ps[b.dataset.swe]); });
   app.querySelectorAll('[data-swd]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = b.dataset.swd;
     W.confirm('刪除這份紀錄？', '刪除後無法復原（原始 PDF 檔案會保留）。', '刪除', () => { W.delSlip(id); W.render({patch: true}); }); });
+  app.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => W.copy(b.dataset.cp));
+  app.querySelectorAll('[data-gto]').forEach(b => b.onclick = () => { const el = document.getElementById(b.dataset.gto); if (el) { el.scrollIntoView({behavior: W.reduced() ? 'auto' : 'smooth', block: 'center'}); W.restart(el, 'flash'); } });
   const aj = app.querySelector('[data-addj]'); if (aj) aj.onclick = () => openAdd('住民税');
   const an = app.querySelector('[data-addn]'); if (an) an.onclick = () => openAdd('国民年金');
   app.querySelector('[data-add]').onclick = () => openAdd();
@@ -196,6 +198,7 @@ function taxCards(y) {
       </table><div class="bigr"><span>${d >= 0 ? '預估可退' : '預估要補'}</span><b class="num ${d >= 0 ? 'green' : 'red'}">¥${yen(Math.abs(d))}</b></div>
       <div class="note">未計生命保険料、医療費、iDeCo、ふるさと納税等其他扣除；非課稅通勤手当、宿直手当非課稅部分不算收入。${t.est ? `還沒拿到的 ${t.est} 個月用最後一張薪資單推估。` : ''}僅供參考，以確定申告／年末調整為準。</div></div>`;
   }
+  h += shinkoku(y, t);
   const paid = W.juminPaid(y), cur = W.juminEst(y), nxt = W.juminEst(y + 1);
   if (paid.items.length || cur || nxt) {
     h += `<div class="sec">住民税<button class="lk secr" data-addj>＋ 新增紀錄</button></div><div class="card">
@@ -212,6 +215,29 @@ function taxCards(y) {
     <table class="tbl sm tx tj">${sp.map(p => `<tr data-ps="${esc(p.id)}" tabindex="0"><td>${md(p.payDate)}</td><td>${esc(p.kind)}${p.note ? `<div class="co">${esc(p.note)}</div>` : ''}</td><td class="n">${yen(p.amount)}</td></tr>`).join('')}
     <tr class="tt"><td colspan="2">${y} 年已繳合計</td><td class="n">${yen(sp.reduce((a, p) => a + (+p.amount || 0), 0))}</td></tr></table>
     <div class="note">依繳納日算進 ${y} 年的社会保険料控除，上面的所得税試算已經算進去了。</div></div>`;
+  return h;
+}
+/* 確定申告用：當年所有源泉徴収票的數字（含另計），每個數字可以複製，貼到國稅廳「確定申告書等作成コーナー」 */
+const cpb = (v, lab) => `<button class="cpy" data-cp="${esc(v)}" aria-label="複製${esc(lab)}">複製</button>`;
+function shinkoku(y, t) {
+  const G = W.gensen().filter(g => String(g.year) === String(y)).sort((a, b) => (a.sep ? 1 : 0) - (b.sep ? 1 : 0));
+  const cos = [...new Set(W.slips().filter(p => p.payDate.startsWith(String(y))).map(p => p.company))].filter(c => !G.some(g => W.sameCo(g.company, c)));
+  if (!G.length && !cos.length) return '';
+  const bad = G.filter(g => W.gensenCheck(g).bad);
+  const F = g => g.fields || {}, num = (g, k) => +F(g)[k] || 0, tot = k => G.reduce((s, g) => s + num(g, k), 0);
+  const line = (k, v, lab) => `<div class="skr"><span class="k">${k}</span><span class="v num">${yen(v)}</span>${cpb(Math.round(v), lab)}</div>`;
+  let h = `<div class="sec" data-k="sk-h">確定申告用（${y} 年分）</div>`;
+  for (const g of bad) h += `<div class="banner warnb" data-k="sk-w-${esc(g.id)}">⚠ ${esc(short(g.company))} 的源泉徴収票和薪資單對不上，申報前請先確認。<button class="lk" data-gto="gc-${esc(g.id)}">查看對照 ›</button></div>`;
+  h += `<div class="card sk" data-k="sk">`;
+  if (!G.length) h += `<div class="note">還沒有 ${y} 年的源泉徴収票。拿到後從右上角「＋」上傳，這裡會列出申報要填的數字。</div>`;
+  for (const g of G) h += `<div class="skc"><div class="skr skn"><span class="k">支払者</span><span class="v">${esc(g.company)}${g.sep ? '<span class="tagb" style="margin-left:6px">另計</span>' : ''}</span>${cpb(g.company, '支払者')}</div>
+    ${line('支払金額', num(g, '支払金額'), '支払金額')}${line('源泉徴収税額', num(g, '源泉徴収税額'), '源泉徴収税額')}${line('社会保険料等の金額', num(g, '社会保険料等の金額'), '社会保険料等の金額')}</div>`;
+  if (G.length > 1) h += `<div class="skc skt"><div class="skr"><b>合計（${G.length} 張）</b></div>${line('支払金額', tot('支払金額'), '支払金額合計')}${line('源泉徴収税額', tot('源泉徴収税額'), '源泉徴収税額合計')}${line('社会保険料', tot('社会保険料等の金額'), '社会保険料合計')}</div>`;
+  if (t && t.inc) h += `<div class="bigr"><span>${t.diff >= 0 ? '預估可退' : '預估要補'}</span><b class="num ${t.diff >= 0 ? 'green' : 'red'}">¥${yen(Math.abs(t.diff))}</b>${cpb(Math.abs(t.diff), '預估金額')}</div>`;
+  if (cos.length) h += `<div class="note">${cos.map(c => esc(short(c))).join('、')} 還沒有 ${y} 年的源泉徴収票，申報時也要附上。</div>`;
+  h += `<ul class="skn2"><li>只有退稅的申報（還付申告），${+y + 1} 年 1 月 1 日起就能提出（不用等 2 月 16 日），5 年內都可以。</li>
+    <li>可以用 iPhone＋マイナンバーカード在 e-Tax 提出（確定申告書等作成コーナー → スマホで作成）。</li>
+    <li>要準備：${y} 年全部的源泉徴収票、マイナンバーカード、退稅用的銀行帳戶。</li></ul></div>`;
   return h;
 }
 const SELF_ID = {'住民税': 'jumin', '国民年金': 'nenkin', '国民健康保険': 'kokuho'}, SELF_PH = {'住民税': '例：2026 年度 1 期', '国民年金': '例：2026 年 4 月分', '国民健康保険': '例：2026 年度 3 期'};

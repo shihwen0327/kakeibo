@@ -246,6 +246,8 @@ W.alert = (title, msg, btns) => {
   m.onclick = e => { const b = e.target.closest('button'); if (!b || m.classList.contains('out')) return; leave(m, ms('--dur-s')); btns[+b.dataset.i].f?.(); };
   document.body.append(m);
 };
+// 複製到剪貼簿（不支援 navigator.clipboard 時用隱藏的 textarea）
+W.copy = async v => { v = String(v); try { await navigator.clipboard.writeText(v); } catch (e) { const t = document.createElement('textarea'); t.value = v; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); try { document.execCommand('copy'); } catch (e2) {} t.remove(); } W.toast('已複製 ' + v); };
 W.confirm = (title, msg, ok, f) => W.alert(title, msg, [{t: '取消'}, {t: ok, s: 'd', f}]);
 
 /* ---- 明細頁（push）、新增／編輯（modal） ----
