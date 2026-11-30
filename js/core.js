@@ -304,6 +304,13 @@ W.seedUpdate = async () => {
 };
 
 /* 一次性：刪除 2026/11/10 以後的收支紀錄（11 月還沒過完，之後匯入完整 CSV 再補） */
+// 刪除某個日曆月（ym = 'YYYYMM'）的全部收支紀錄，記在匯入紀錄裡；回傳刪掉的筆數
+W.deleteMonth = ym => {
+  const m = S.months[ym]; const ids = m ? Object.keys(m.r) : []; if (!ids.length) return 0;
+  delete S.months[ym]; rebuild(); Store.be.delRecs(['r' + ym], ids);
+  S.meta.imports.push({at: new Date().toISOString(), manual: true, file: '手動刪除', note: `${ym.slice(0, 4)} 年 ${+ym.slice(4)} 月的全部收支紀錄`, total: ids.length, add: 0, upd: 0, del: ids.length});
+  W.saveMeta(); return ids.length;
+};
 W.purgeOnce = () => {
   if (S.meta.purge20261110) return 0;
   const ids = [], keys = new Set();

@@ -1,5 +1,5 @@
 /* 離線快取：App 本體「先用快取、馬上打開」，每次更新版本號時新版在背景下載好，下次開啟就是新版；資料一律走網路（Apps Script） */
-const CACHE = 'wen-kakeibo-v28';
+const CACHE = 'wen-kakeibo-v29';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
   'js/parse.js', 'js/core.js', 'js/ui.js', 'js/salary.js', 'js/records.js', 'js/data.js', 'js/main.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js'];
 // 安裝時略過瀏覽器的 HTTP 快取，確保存進去的是這一版的檔案

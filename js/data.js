@@ -18,6 +18,7 @@ W.renderData = () => {
     <div class="sec">匯入紀錄</div><div class="sl">${S.meta.imports.slice().reverse().map(x => `<div class="sr" style="align-items:flex-start;padding-top:10px;padding-bottom:10px"><span class="k" style="white-space:normal"><span style="font-size:15px">${new Date(x.at).toLocaleString('ja-JP', {dateStyle: 'short', timeStyle: 'short'})}</span><br><span class="sub" style="font-size:13px">${esc(x.file)}${x.note ? '・' + esc(x.note) : ''}</span><br><span style="font-size:13px">共 ${x.total} 筆：新增 <b class="green">${x.add}</b>・更新 <b>${x.upd}</b>・刪除 <b class="red">${x.del}</b></span></span>${x.csv ? `<a class="lk" href="${esc(W.fileUrl(x.csv))}" target="_blank" rel="noopener">原檔</a>` : ''}</div>`).join('') || '<div class="sr"><span class="k sub">還沒有</span></div>'}</div>
     <div class="sec">設定與匯出</div><div class="sl">
       <button class="sr" data-ms><span class="k">彙總的月份起算日</span><span class="v">${S.meta.settings.monthStart === 1 ? '每月 1 日（日曆月）' : `每月 ${S.meta.settings.monthStart} 日`}</span><span class="gt">›</span></button>
+      <button class="sr" data-delm><span class="k red">刪除某個月的收支紀錄</span><span class="gt">›</span></button>
       <button class="sr" data-exr><span class="k">匯出全部收支紀錄（CSV）</span><span class="gt">›</span></button>
       <button class="sr" data-exp><span class="k">匯出薪資明細（CSV）</span><span class="gt">›</span></button>
       <button class="sr" data-bak><span class="k">下載完整備份（JSON）</span><span class="gt">›</span></button>
@@ -32,6 +33,14 @@ W.renderData = () => {
         const merged = {app: 'wen-kakeibo', at: o.at, meta: Object.assign({}, S.meta, {settings: (o.meta || {}).settings || S.meta.settings}), slips: [...Object.values(S.ps).filter(p => !o.slips.some(x => x.id === p.id)), ...o.slips], recs: [...S.recs.filter(r => !o.recs.some(x => x[0] === r.id)).map(r => [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd]), ...o.recs]};
         W.toast('還原中…'); try { await W.importBackup(merged, () => {}); W.transition(() => { W.resetFx(); W.render(); }, 'fade', {long: true}); W.toast('已還原'); } catch (e) { W.toast('還原失敗：' + (e.message || '')); } }); };
     i.click(); };
+  app.querySelector('[data-delm]').onclick = e => { const ms = Object.keys(S.months).filter(k => Object.keys(S.months[k].r).length).sort().reverse().slice(0, 12);
+    if (!ms.length) return W.toast('沒有收支紀錄');
+    W.popover(e.currentTarget, ms.map(k => ({t: `${k.slice(0, 4)} 年 ${+k.slice(4)} 月（${Object.keys(S.months[k].r).length} 筆）`, f: () => {
+      const rs = Object.values(S.months[k].r), jp = rs.filter(r => r.cur === 'JPY'), out = jp.filter(r => !r.t).reduce((a, r) => a + r.a, 0), inc = jp.filter(r => r.t).reduce((a, r) => a + r.a, 0);
+      W.confirm(`刪除 ${k.slice(0, 4)} 年 ${+k.slice(4)} 月的收支紀錄？`, `共 ${rs.length} 筆（日圓支出 ¥${yen(out)}、收入 ¥${yen(inc)}），會一起從 Google 試算表刪除。刪除後可以再匯入新的 CSV。`, '刪除', async () => {
+        const n = W.deleteMonth(k); try { await W.flush(); } catch (e) {} W.render({patch: true}); W.toast(`已刪除 ${n} 筆`); });
+    }})));
+  };
   app.querySelector('[data-exr]').onclick = exportRecs; const cn = app.querySelector('[data-conn]'); if (cn && !W.Store.inClaude) cn.onclick = () => W.openConnect(true); app.querySelector('[data-exp]').onclick = exportPay;
 };
 function pickCsv() { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv'; inp.onchange = () => inp.files[0] && readCsv(inp.files[0]); inp.click(); }
