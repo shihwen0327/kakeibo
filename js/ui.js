@@ -39,7 +39,7 @@ W.changed = (key, sig) => { const had = key in sigs, c = sigs[key] !== sig; sigs
 W.resetFx = tab => { for (const o of [sigs, cntPrev]) for (const k of Object.keys(o)) if (!tab || k.startsWith(tab + ':')) delete o[k]; };
 W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { if (el.closest('.slold, .spo')) return;
   const k = ((W.U && W.U.tab) || '') + ':' + el.dataset.count, to = +el.dataset.val, cur = el.dataset.cur || 'JPY', had = k in cntPrev;
-  el._v = had ? (animOn ? cntPrev[k] : to) : 0; cntPrev[k] = to; W.countUp(el, to, v => W.amt(v, cur)); });
+  el._v = had ? (animOn || W.patchAnim ? cntPrev[k] : to) : 0; cntPrev[k] = to; W.countUp(el, to, v => W.amt(v, cur)); });
 
 /* ---- 換內容 ----
  * W.transition(update, dir, opts)：
@@ -144,7 +144,6 @@ const bezier = css => { const m = /cubic-bezier\(([^)]+)\)/.exec(css); if (!m) r
 // 新舊錯開：舊的在前 40% 時間淡出、新的從 30% 開始淡入 → 兩份幾乎不會同時半透明疊在一起（不會有殘影）
 const OUT_END = .4, IN_START = .3, cl = x => Math.max(0, Math.min(1, x));
 const fadeOutAt = t => { const u = cl(t / OUT_END); return (1 - u) * (1 - u); }, fadeInAt = t => { const v = cl((t - IN_START) / (1 - IN_START)); return 1 - (1 - v) ** 3; };
-const FADE_OUT = Array.from({length: 9}, (_, i) => ({offset: i / 8, opacity: fadeOutAt(i / 8)})), FADE_IN = Array.from({length: 9}, (_, i) => ({offset: i / 8, opacity: fadeInAt(i / 8)}));
 let slideCur = null;
 W.slideFrom = null;   // 手勢放開時的位置（px），讓推移從手指所在處接續
 function xfade(update, dir, opts = {}) {
@@ -173,31 +172,35 @@ function xfade(update, dir, opts = {}) {
   Promise.all(as.map(a => a.finished.catch(() => {}))).then(fin); xfGuard(as, fin, D);   // 保險：動畫被打斷也一定收尾
 }
 W.slide = (update, dir, opts) => xfade(update, dir, opts);
-// 同一頁的小操作：只換有變的區塊（最上層區塊用 data-k 對應，沒有 data-k 就用順序）；HTML 相同的保留舊節點。
-// 換掉的區塊、以及因此被擠動位置的區塊：舊樣子複製一份留在原位置淡出、新樣子淡入（加亮混合、--dur-s、不位移）；位置沒動又沒變的區塊完全不碰
+// 同一頁的小操作（W.render({patch:true})）：只換有變的區塊（最上層區塊用 data-k 對應，沒有 data-k 就用順序）；HTML 相同的保留舊節點、完全不動。
+// 有變的區塊瞬間換，不用透明度：結構相同（只差文字、屬性）就在原節點上改 → 選中狀態等 CSS transition 照常動、數字（.num）從舊值跑到新值；
+// 結構不同、或含輸入欄位的區塊直接換成新節點
+const FORM = 'input, select, textarea';
+const sameShape = (a, b) => { if (a.nodeType !== b.nodeType) return false; if (a.nodeType !== 1) return true;
+  if (a.tagName !== b.tagName || a.childNodes.length !== b.childNodes.length) return false;
+  for (let i = 0; i < a.childNodes.length; i++) if (!sameShape(a.childNodes[i], b.childNodes[i])) return false; return true; };
+const morph = (a, b, nums) => {
+  if (a.nodeType === 3) { if (a.data !== b.data) { const n = a.parentElement && a.parentElement.closest('.num'); if (n && !n.hasAttribute('data-count')) nums.add(n); n && (n._from ??= n.textContent); a.data = b.data; } return; }
+  if (a.nodeType !== 1) return;
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+  for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  for (let i = 0; i < a.childNodes.length; i++) morph(a.childNodes[i], b.childNodes[i], nums);
+};
+const NUMRX = /^(\D*?)(-?[\d,]+)(\D*)$/;
 W.patch = (box, html) => {
   const skip = c => c.matches('.slold, .xfold, .spo, .spb');
   const t = document.createElement('template'); t.innerHTML = html;
   const before = [...box.children].filter(c => !skip(c)), old = new Map(); before.forEach((c, i) => old.set(c.dataset.k || '#' + i, c));
-  const out = [...t.content.children].map((n, i) => { const o = old.get(n.dataset.k || '#' + i), src = n.outerHTML; if (o && o._src === src) return o; n._src = src; return n; });
-  let d0 = 0; while (d0 < before.length && before[d0] === out[d0]) d0++;
-  const live = !document.hidden && d0 < Math.max(before.length, out.length);
-  const top = c => c.offsetTop - (parseFloat(getComputedStyle(c).marginTop) || 0);
-  const snaps = live ? before.slice(d0).filter(c => !isFixed(c) && c.offsetHeight).map(c => ({c, y: top(c), h: c.offsetHeight + (parseFloat(getComputedStyle(c).marginTop) || 0), k: cloneOf([c])})) : [];
+  const nums = new Set();
+  const out = [...t.content.children].map((n, i) => { const o = old.get(n.dataset.k || '#' + i), src = n.outerHTML; if (o && o._src === src) return o;
+    if (o && !document.hidden && !o.querySelector(FORM) && !n.querySelector(FORM) && sameShape(o, n)) { morph(o, n, nums); o._src = src; return o; }
+    n._src = src; return n; });
   const keep = new Set(out); before.forEach(c => { if (!keep.has(c)) c.remove(); });
   let ref = box.firstElementChild; while (ref && skip(ref)) ref = ref.nextElementSibling;
   for (const n of out) { if (n === ref) { ref = ref.nextElementSibling; while (ref && skip(ref)) ref = ref.nextElementSibling; continue; } box.insertBefore(n, ref); }
-  if (!live) return;
-  const fadeOut = snaps.filter(x => !(keep.has(x.c) && top(x.c) === x.y)), stay = new Set(snaps.filter(x => !fadeOut.includes(x)).map(x => x.c));
-  const fadeIn = out.slice(d0).filter(n => !isFixed(n) && !stay.has(n));
-  if (!fadeOut.length && !fadeIn.length) return;
-  const D = ms('--dur-s');
-  fadeOut.forEach(x => { x.k.classList.replace('slold', 'xfold'); x.k.style.top = x.y + 'px'; x.k.style.height = x.h + 'px'; box.append(x.k); });
-  xfBegin(box);
-  const as = [...fadeOut.flatMap(x => [...x.k.children].map(k => k.animate(FADE_OUT, {duration: D, easing: 'linear', fill: 'forwards'}))),
-    ...fadeIn.map(n => { n.classList.add('xfn'); return n.animate(FADE_IN, {duration: D, easing: 'linear'}); })];
-  let done = false; const fin = () => { if (done) return; done = true; fadeOut.forEach(x => x.k.remove()); fadeIn.forEach(n => n.classList.remove('xfn')); xfEnd(box); };
-  Promise.all(as.map(a => a.finished.catch(() => {}))).then(fin); xfGuard(as, fin, D);   // 保險：動畫被打斷也一定收尾
+  for (const el of nums) { const f = NUMRX.exec(el._from || ''), g = NUMRX.exec(el.textContent); delete el._from;
+    if (!f || !g || W.reduced()) continue; const a = +f[2].replace(/,/g, ''), b = +g[2].replace(/,/g, ''); if (a === b) continue;
+    el._v = a; W.countUp(el, b, v => g[1] + Math.round(v).toLocaleString('ja-JP') + g[3]); }
 };
 // 各頁把 HTML 放進 #app：一般整個換；W.render({patch: true}) 時只換有變的區塊
 W.setApp = (app, h) => { if (W.patchMode) return W.patch(app, h); app.innerHTML = h; for (const c of app.children) c._src = c.outerHTML; };

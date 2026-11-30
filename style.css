@@ -571,4 +571,6 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .spo,.spb{position:absolute;left:0;right:0;pointer-events:none}
 .spo{overflow:hidden}.spoi{display:flow-root}.spm{position:absolute;inset:0;background:#000;opacity:0}
 .spb{clip-path:inset(0 -48px)}
+/* 同頁小按鈕：選中狀態用 transition 換（節點保留，見 W.patch） */
+.h2b:is(button):not(td):not(.slice):not(:disabled){transition:transform var(--dur-s) var(--ease),filter var(--dur-s) var(--ease),background-color var(--dur-s) var(--ease),color var(--dur-s) var(--ease)}.h2b .cv{transition:color var(--dur-s) var(--ease)}
 .mseg{position:relative;z-index:1}   /* 主分段（含往下的玻璃陰影）疊在推入層上面，推入中外觀不變 */

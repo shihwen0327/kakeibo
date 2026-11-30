@@ -10,7 +10,7 @@ W.render = (o = {}) => {
   const y = window.scrollY; W.patchMode = !!o.patch;
   try { ({pay: W.renderSalary, rec: W.renderRecords, sum: W.renderSummary, data: W.renderData})[W.U.tab](); } finally { W.patchMode = false; }
   window.scrollTo(0, y);
-  fx(W.$('#app'));
+  W.patchAnim = !!o.patch; try { fx(W.$('#app')); } finally { W.patchAnim = false; }
 };
 /* 底部分頁：目前分頁底下那塊亮玻璃（.tabi）滑到新位置，0.25 秒；滑動中 scaleX 1.15、停下回到 1（像液體）；第一次直接放好 */
 let tabX = null;
