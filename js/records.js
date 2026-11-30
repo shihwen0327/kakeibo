@@ -113,6 +113,17 @@ function openSearch() {
 }
 
 /* ---- 每月彙總 ---- */
+/* 每月結餘卡：W.monthBalance（收入＝薪資單實領＋其他收入、支出＝家計簿、只算日圓） */
+function balCard() {
+  const B = W.monthBalance(R.sy); if (!B.rows.length) return '';
+  const pc = v => v == null ? '—' : `${Math.round(v * 100)}%`, sg = v => `${v < 0 ? '−' : ''}${W.yen(Math.abs(v))}`;
+  return `<div class="card bal" data-k="bal"><div class="ch"><b>每月結餘</b><span class="balh">全年 <b class="num ${B.total < 0 ? 'red' : 'green'}">${sg(B.total)}</b>・平均儲蓄率 <b class="num">${pc(B.avg)}</b></span></div>
+    <div class="fig" id="balFig" style="height:150px"></div>
+    <table class="tbl sm balt"><thead><tr><th>月</th><th class="n">收入</th><th class="n">支出</th><th class="n">結餘</th><th class="n">儲蓄率</th></tr></thead><tbody>
+    ${B.rows.map(o => `<tr><td>${+o.k.slice(4)}月</td><td class="n">${W.yen(o.inc)}</td><td class="n">${W.yen(o.exp)}</td><td class="n ${o.bal < 0 ? 'red' : ''}">${sg(o.bal)}</td><td class="n ${o.rate == null ? 'sub' : o.rate < 0 ? 'red' : ''}">${o.nSlip ? pc(o.rate) : '無薪資'}</td></tr>`).join('')}</tbody></table>
+    <div class="note">收入＝當月支付的薪資單實領（含賞与、未払い賃金）＋家計簿的其他收入；家計簿類別含「薪」的收入不算（已用薪資單代替）。支出＝家計簿支出。只算日圓，月份同下面的彙總。</div>
+    ${B.recon.length ? `<div class="rcn"><b>對帳</b>${B.recon.map(o => `<div>${+o.k.slice(4)}月：家計簿記的薪資 ${W.yen(o.sal)}，薪資單實領 ${W.yen(o.slip)}，差 <span class="red">${sg(o.sal - o.slip)}</span></div>`).join('')}<div class="note">家計簿可能漏記或記錯（或薪資入帳月份不同）。</div></div>` : ''}</div>`;
+}
 W.renderSummary = () => {
   const years = [...new Set(S.recs.map(r => W.monthKey(r.d).slice(0, 4)))].sort(); if (!R.sy) R.sy = W.monthKey(W.today()).slice(0, 4);
   const ks = []; for (let m = 1; m <= 12; m++) ks.push(`${R.sy}${W.pad(m)}`);
@@ -128,6 +139,7 @@ W.renderSummary = () => {
   let h = `<div class="top"><span class="t">每月彙總</span></div>
     <div class="segc kseg mseg" role="tablist" aria-label="支出／收入">${[[0, '支出'], [1, '收入']].map(([k, t]) => `<button role="tab" data-kind="${k}" class="${R.skind === k ? 'on' : ''}" aria-selected="${R.skind === k}">${t}</button>`).join('')}</div>
     <div class="pnav"><button class="ar" data-y="${years[yi - 1] || ''}" ${yi > 0 ? '' : 'disabled'} aria-label="前一年">‹</button><span class="lb">${R.sy} 年</span><button class="ar" data-y="${years[yi + 1] || ''}" ${yi >= 0 && yi < years.length - 1 ? '' : 'disabled'} aria-label="後一年">›</button></div>
+    ${balCard()}
     ${curs.length > 1 ? `<div style="display:flex;justify-content:center;padding-bottom:10px">${W.seg('scur', curs, R.scur)}</div>` : ''}
     <div class="g3"><div><small>全年${R.skind ? '收入' : '支出'}</small><b class="${R.skind ? 'green' : 'red'}" data-count="sum-total" data-val="${total}" data-cur="${R.scur}">${W.amt(total, R.scur)}</b></div><div><small>月平均（${nonEmpty} 個月）</small><b>${W.amt(total / nonEmpty, R.scur)}</b></div><div><small>筆數</small><b>${L.length}</b></div></div>
     <div class="card"><div class="fig" id="sumFig" style="height:200px"></div></div>
@@ -141,6 +153,7 @@ W.renderSummary = () => {
   if (!groups.length) h += `<tr><td colspan="15" class="empty" style="padding:40px">這一年沒有紀錄</td></tr>`;
   h += `</tbody><tfoot><tr><td class="st">合計</td>${ks.map(k => `<td class="n">${f(colTot(k))}</td>`).join('')}<td class="n">${f(total)}</td><td class="n">${f(total / nonEmpty)}</td></tr></tfoot></table></div><div style="height:20px"></div>`;
   const app = W.$('#app'); W.setApp(app, h);
+  const bf = app.querySelector('#balFig'); if (bf) { const B = W.monthBalance(R.sy); W.lineChart(bf, B.all.map(o => `${+o.k.slice(4)}月`), B.all.map(o => o.has ? o.bal : null), {color: '#3d8bfd', neg: true}); }
   W.barChart(app.querySelector('#sumFig'), ks.map(k => `${+k.slice(4)}月`), [{name: R.skind ? '收入' : '支出', color: R.skind ? '#4cc760' : '#e8493c', vals: ks.map(colTot)}]);
   // 展開／收起只切換 DOM（不整頁重畫，表格橫向捲動位置不會跳回最左邊）
   const pars = groups.filter(G => G.par).map(G => G.g);

@@ -121,5 +121,25 @@ const W = ctx.W;
   ok(t.inc === 400000 + 900000 + 250000, `taxYear 收入 ${(400000 + 900000 + 250000).toLocaleString()}（未払い賃金不重複）`, t.inc);
 }
 
+/* ---- 6. 每月結餘（W.monthBalance） ---- */
+{
+  console.log('\n6. 每月結餘');
+  const W = ctx.W; W.S.meta = {settings: {monthStart: 1}, imports: []};
+  const sl = (id, pd, net, kind = '給与') => ({id, kind, company: 'A商事', payDate: pd, pay: {}, deduct: {}, gross: net, deduction: 0, net});
+  W.S.ps = Object.fromEntries([sl('a', '2026-01-10', 200000), sl('b', '2026-02-10', 210000), sl('c', '2026-02-27', 50000, '賞与'), sl('d', '2026-04-10', 200000)].map(p => [p.id, p]));
+  const r = (id, d, t, c, a, cur = 'JPY') => ({id, d, t, c, p: '', a, cur, m: '', ac: '', tg: [], memo: '', upd: ''});
+  W.S.months = {}; for (const x of [r('1', '20260110', 1, '薪水', 200000), r('2', '20260115', 0, '房租', 80000), r('3', '20260120', 1, '紅包', 10000),
+    r('4', '20260210', 1, '薪資', 200000), r('5', '20260212', 0, '餐費', 300000), r('6', '20260305', 0, '餐費', 40000), r('7', '20260306', 0, '旅費', 999, 'USD')]) (W.S.months[x.d.slice(0, 6)] ||= {r: {}}).r[x.id] = x;
+  W.rebuild();
+  const B = W.monthBalance(2026), m = k => B.rows.find(o => o.k === k);
+  ok(m('202601').inc === 210000 && m('202601').bal === 130000, '1 月：收入＝實領 200,000＋紅包 10,000（「薪水」不算）、結餘 130,000', JSON.stringify(m('202601')));
+  ok(Math.abs(m('202601').rate - 130000 / 210000) < 1e-9, '1 月儲蓄率＝結餘÷收入');
+  ok(m('202602').inc === 260000 && m('202602').bal === -40000, '2 月：給与＋賞与 260,000、支出 300,000 → 結餘 −40,000', JSON.stringify(m('202602')));
+  ok(m('202603').rate === null && m('202603').bal === -40000, '3 月沒有薪資單 → 無薪資、不算儲蓄率（USD 不算）', JSON.stringify(m('202603')));
+  ok(B.total === 130000 - 40000 - 40000 + 200000, '全年結餘', B.total);
+  ok(Math.abs(B.avg - (130000 - 40000 + 200000) / (210000 + 260000 + 200000)) < 1e-9, '平均儲蓄率＝有薪資月份的結餘合計÷收入合計', B.avg);
+  ok(B.recon.map(o => o.k).join() === '202602,202604', '對帳：2 月（家計簿 200,000 vs 實領 260,000）、4 月（家計簿沒記）', JSON.stringify(B.recon.map(o => [o.k, o.sal, o.slip])));
+}
+
 console.log(`\n${pass} 通過，${fail} 失敗`);
 process.exit(fail ? 1 : 0);

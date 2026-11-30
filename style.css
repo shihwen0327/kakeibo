@@ -600,3 +600,6 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 tr.gone td{color:var(--sub)}.cmpn{padding:0 16px 6px}
 .itm{font:inherit;color:inherit;text-align:left;text-decoration:underline dotted rgba(255,255,255,.35);text-underline-offset:3px}
 .tbl th .itm{font-weight:inherit;text-align:right}.itseg{margin:0 auto 10px!important}
+/* 每月結餘 */
+.bal .ch{flex-wrap:wrap;gap:4px 10px}.balh{font-size:13px;color:var(--sub)}.balh b{font-size:15px;font-weight:700;color:var(--ink)}.balh b.green{color:var(--green)}.balh b.red{color:var(--red)}
+.balt{margin-top:6px}.rcn{margin-top:10px;padding-top:10px;border-top:.5px solid var(--hair);font-size:14px;line-height:1.6}.rcn>b{display:block;margin-bottom:2px}

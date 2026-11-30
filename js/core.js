@@ -333,6 +333,20 @@ W.reminders = (now = new Date()) => {
       out.push({k: 'gensen', year: String(g.year), title: `${g.year} 年 ${g.company} 的源泉徴収票和薪資單對不上`, msg: `薪資單合計比票上：${d}。`, act: '到稅金頁看'}); } }
   return out;
 };
+/* 每月結餘（每月彙總頁）：月份同彙總（W.monthKey，依 meta.settings.monthStart），只算日圓
+ *  收入＝當月支付的薪資單實領（給与、賞与、未払い賃金，依支払日）＋家計簿其他收入；家計簿類別含「薪」的收入不算（用薪資單實領代替，避免重複）
+ *  支出＝家計簿支出；結餘＝收入−支出；儲蓄率＝結餘÷收入（那個月沒有薪資單＝無薪資，不算儲蓄率）
+ *  對帳：家計簿記的薪資收入（類別含「薪」）跟同月薪資單實領不同的月份 */
+W.monthBalance = y => {
+  const by = {}; for (let m = 1; m <= 12; m++) by[`${y}${pad(m)}`] = {k: `${y}${pad(m)}`, slip: 0, nSlip: 0, other: 0, sal: 0, exp: 0};
+  for (const p of slips()) { const o = by[monthKey(p.payDate.replace(/-/g, ''))]; if (o) { o.slip += +p.net || 0; o.nSlip++; } }
+  for (const r of S.recs) { if (r.cur !== 'JPY') continue; const o = by[monthKey(r.d)]; if (!o) continue;
+    if (!r.t) o.exp += r.a; else if (/薪/.test(r.c)) o.sal += r.a; else o.other += r.a; }
+  const all = Object.values(by).map(o => { const inc = o.slip + o.other, bal = inc - o.exp; return {...o, inc, bal, has: !!(o.nSlip || o.exp || o.other || o.sal), rate: o.nSlip && inc > 0 ? bal / inc : null}; });
+  const rows = all.filter(o => o.has), wi = rows.filter(o => o.rate != null), wInc = wi.reduce((a, o) => a + o.inc, 0);
+  return {all, rows, total: rows.reduce((a, o) => a + o.bal, 0), avg: wInc ? wi.reduce((a, o) => a + o.bal, 0) / wInc : null,
+    recon: rows.filter(o => (o.sal || o.nSlip) && Math.round(o.sal) !== Math.round(o.slip))};
+};
 // 住民税：fy 年度＝fy/6〜fy+1/5；試算依 fy-1 年收入（所得割 10%＋均等割；調整控除 2,500）
 W.JUMIN_KINTO = 5500;   // 均等割：市 3,000＋縣 1,000（部分縣另有森林／環境稅 500）＋森林環境税 1,000
 W.juminEst = fy => {
