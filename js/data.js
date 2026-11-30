@@ -7,7 +7,7 @@ W.renderData = () => {
   const lo = S.recs.at(-1)?.d, hi = S.recs[0]?.d; const last = S.meta.imports.filter(x => !x.manual).at(-1);
   const lastM = W.shiftKey(W.today().slice(0, 6), -1);
   let h = `<div class="top"><span class="t">資料</span></div>${S.offline ? `<div class="banner">${esc(S.offline)}</div>` : ''}
-    <div class="card"><div class="ch"><b>匯入每日家計簿 CSV</b></div><div class="note" style="margin:0 0 12px">每月初在每日家計簿匯出 CSV（例如 ${lastM.slice(0, 4)} 年 ${+lastM.slice(4)} 月分），選這裡上傳。用 UUID 判斷：新紀錄加入、改過的更新、相同的略過，重複上傳也不會重複。</div>
+    ${W.remindCard()}<div class="card"><div class="ch"><b>匯入每日家計簿 CSV</b></div><div class="note" style="margin:0 0 12px">每月初在每日家計簿匯出 CSV（例如 ${lastM.slice(0, 4)} 年 ${+lastM.slice(4)} 月分），選這裡上傳。用 UUID 判斷：新紀錄加入、改過的更新、相同的略過，重複上傳也不會重複。</div>
     <button class="pb big" data-imp>${I.up}<span>選擇 CSV 檔案</span></button>${last ? `<div class="note" style="margin-top:10px">上次匯入：${new Date(last.at).toLocaleDateString('ja-JP')}・${esc(last.file)}</div>` : ''}</div>
     <div class="sec">留存資料</div><div class="sl">
       <div class="sr"><span class="k">收支紀錄</span><span class="v">${n.toLocaleString()} 筆</span></div>
@@ -24,7 +24,7 @@ W.renderData = () => {
       <button class="sr" data-bak><span class="k">下載完整備份（JSON）</span><span class="gt">›</span></button>
       <button class="sr" data-rst><span class="k">從備份檔還原</span><span class="gt">›</span></button></div><div style="height:20px"></div>`;
   const app = W.$('#app'); W.setApp(app, h);
-  app.querySelector('[data-imp]').onclick = pickCsv;
+  app.querySelector('[data-imp]').onclick = pickCsv; W.bindRemind(app);
   app.querySelector('[data-ms]').onclick = e => W.popover(e.currentTarget, [1, 10].map(v => ({t: v === 1 ? '每月 1 日（日曆月）' : '每月 10 日（10 日到下月 9 日）', f: () => { S.meta.settings.monthStart = v; W.saveMeta(); W.R.mk = null; W.R.sy = null; W.transition(() => W.render(), 'fade', {quiet: true}); }})));
   app.querySelector('[data-bak]').onclick = () => { W.exportBackup(); W.toast('已下載備份檔'); };
   app.querySelector('[data-rst]').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
@@ -43,6 +43,7 @@ W.renderData = () => {
   };
   app.querySelector('[data-exr]').onclick = exportRecs; const cn = app.querySelector('[data-conn]'); if (cn && !W.Store.inClaude) cn.onclick = () => W.openConnect(true); app.querySelector('[data-exp]').onclick = exportPay;
 };
+W.pickCsv = () => pickCsv();
 function pickCsv() { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv'; inp.onchange = () => inp.files[0] && readCsv(inp.files[0]); inp.click(); }
 async function readCsv(file) {
   const buf = await file.arrayBuffer(); let text; let utf8 = true;

@@ -31,6 +31,7 @@ W.renderSalary = () => {
   let h = `<div class="top"><span class="sp"></span><button class="cb" data-add aria-label="新增">${I.plus}</button><span class="t">薪資</span></div>`;
   h += `<div class="segc mseg" role="tablist">${[['ov', '總覽'], ['ls', '明細'], ['tx', '稅金']].map(([k, t]) => `<button role="tab" data-sub="${k}" class="${U.sub === k ? 'on' : ''}" aria-selected="${U.sub === k}">${t}</button>`).join('')}</div>`;
   if (S.offline) h += `<div class="banner">${esc(S.offline)}</div>`;   // 提示列放在主分段按鈕下面：各頁的主分段按鈕位置一致
+  if (U.sub === 'ov') h += W.remindCard();   // 每月提醒放在最上面
   if (U.sub !== 'ls') h += `<div class="pnav"><button class="ar" data-y="${years[yi - 1] || ''}" ${yi > 0 ? '' : 'disabled'} aria-label="前一年">‹</button><span class="lb nolb">${U.year} 年<small>（${W.reiwa(+U.year)}）</small></span><button class="ar" data-y="${years[yi + 1] || ''}" ${yi >= 0 && yi < years.length - 1 ? '' : 'disabled'} aria-label="後一年">›</button></div>`;
 
   if (U.sub === 'ov') {
@@ -131,11 +132,21 @@ W.renderSalary = () => {
     W.confirm('刪除這份紀錄？', '刪除後無法復原（原始 PDF 檔案會保留）。', '刪除', () => { W.delSlip(id); W.render({patch: true}); }); });
   app.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => W.copy(b.dataset.cp));
   app.querySelectorAll('[data-gto]').forEach(b => b.onclick = () => { const el = document.getElementById(b.dataset.gto); if (el) { el.scrollIntoView({behavior: W.reduced() ? 'auto' : 'smooth', block: 'center'}); W.restart(el, 'flash'); } });
+  W.bindRemind(app);
   const aj = app.querySelector('[data-addj]'); if (aj) aj.onclick = () => openAdd('住民税');
   const an = app.querySelector('[data-addn]'); if (an) an.onclick = () => openAdd('国民年金');
   app.querySelector('[data-add]').onclick = () => openAdd();
 };
 
+/* 每月提醒卡（薪資總覽、資料頁的頂端） */
+W.remindCard = () => { const L = W.reminders(); if (!L.length) return '';
+  return `<div class="card rmd" data-k="rmd">${L.map((x, i) => `<div class="rmi"><b>${esc(x.title)}</b><div class="note">${esc(x.msg)}</div><div class="rmb"><button class="pb sm" data-rmact="${i}">${esc(x.act)}</button><button class="lk" data-rmskip="${x.k}">這個月先不提醒</button></div></div>`).join('')}</div>`; };
+W.bindRemind = app => { const L = W.reminders();
+  app.querySelectorAll('[data-rmskip]').forEach(b => b.onclick = () => { S.meta.remindSkip = {...(S.meta.remindSkip || {}), [b.dataset.rmskip]: W.today().slice(0, 6)}; W.saveMeta(); W.render({patch: true}); });
+  app.querySelectorAll('[data-rmact]').forEach(b => b.onclick = () => { const x = L[+b.dataset.rmact]; if (!x) return;
+    if (x.k === 'csv') W.pickCsv(); else if (x.k === 'slip') openAdd();
+    else { const go = () => { U.year = x.year; U.sub = 'tx'; W.render(); }; W.U.tab === 'pay' ? W.transition(go, 'segL') : (U.year = x.year, U.sub = 'tx', W.setTab('pay')); } }); };
+W.openAdd = k => openAdd(k);
 /* 總覽：實領／控除／稅金 每月清單，點月份展開細項 */
 function monthList(L) {
   const name = OV[U.ov][0], f = p => val(U.ov, p); const by = {}; for (const p of L.slice().sort((a, b) => a.payDate < b.payDate ? -1 : 1)) (by[MM(p)] = by[MM(p)] || []).push(p);

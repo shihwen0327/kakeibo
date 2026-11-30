@@ -313,6 +313,26 @@ W.gensenCheck = g => {
   const bad = !g.sep && co.length > 0 && rows.some(([, a, b]) => a != null && a !== '' && +a !== b);
   return {rows, bad, nt: s2.nt, n: co.length};
 };
+/* 每月提醒（App 打開時檢查）：k＝csv（上個月的家計簿還沒匯入）、slip（這個月的薪資單還沒上傳）、gensen（源泉徴収票對不上）
+ * 「這個月先不提醒」存在 meta.remindSkip[k]＝'YYYYMM'，到下個月自動恢復 */
+W.reminders = (now = new Date()) => {
+  const td = ds(now), ym = td.slice(0, 6), skip = (S.meta && S.meta.remindSkip) || {}, out = [];
+  const prevEnd = addD(ym + '01', -1), latest = S.recs[0] ? S.recs[0].d : '';
+  if (+td.slice(6) > 3 && latest < prevEnd && skip.csv !== ym)
+    out.push({k: 'csv', title: `${+prevEnd.slice(4, 6)} 月的每日家計簿 CSV 還沒匯入`, msg: latest ? `收支紀錄最新是 ${ymd(latest)}，到每日家計簿匯出 ${+prevEnd.slice(4, 6)} 月分的 CSV 再匯入。` : '還沒有收支紀錄。', act: '匯入 CSV'});
+  const G = slips().filter(p => p.kind === '給与'), last = G.at(-1), PP = window.PayslipParser;
+  if (last && PP && skip.slip !== ym) {
+    const co = last.company, D = Math.max(...G.filter(p => p.company === co).slice(-3).map(p => +p.payDate.slice(8, 10)));   // 發薪日：最近幾張裡最晚的日子（遇假日會提前）
+    const y = +td.slice(0, 4), m = +td.slice(4, 6), pd = PP.payDay(y, m, D), due = addD(pd.replace(/-/g, ''), 2);
+    const has = slips().some(p => sameCo(p.company, co) && (p.kind === '給与' || p.kind === '賞与') && p.payDate.slice(0, 7) === `${y}-${pad(m)}`);
+    if (td >= due && !has) out.push({k: 'slip', title: `${m} 月的薪資單還沒上傳`, msg: `${co} 每月 ${D} 日發薪（遇假日提前），這個月是 ${+pd.slice(5, 7)}/${+pd.slice(8, 10)}。`, act: '上傳薪資單'});
+  }
+  if (skip.gensen !== ym) { const y = +td.slice(0, 4);
+    for (const g of gensen().filter(g => +g.year === y || +g.year === y - 1)) { const c = W.gensenCheck(g); if (!c.bad) continue;
+      const d = c.rows.filter(([, a, b]) => a != null && a !== '' && +a !== b).map(([k, a, b]) => `${k} 差 ${b - a > 0 ? '+' : '−'}${yen(Math.abs(b - a))}`).join('、');
+      out.push({k: 'gensen', year: String(g.year), title: `${g.year} 年 ${g.company} 的源泉徴収票和薪資單對不上`, msg: `薪資單合計比票上：${d}。`, act: '到稅金頁看'}); } }
+  return out;
+};
 // 住民税：fy 年度＝fy/6〜fy+1/5；試算依 fy-1 年收入（所得割 10%＋均等割；調整控除 2,500）
 W.JUMIN_KINTO = 5500;   // 均等割：市 3,000＋縣 1,000（部分縣另有森林／環境稅 500）＋森林環境税 1,000
 W.juminEst = fy => {
