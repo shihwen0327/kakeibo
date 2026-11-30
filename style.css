@@ -1,5 +1,5 @@
 /* 動畫：時間與曲線（全 App 統一，要調整改這裡） */
-:root{--dur:.38s;--dur-s:.28s;--dur-l:.45s;--ease:cubic-bezier(.25,.8,.25,1);
+:root{--dur-tab:.52s;--ease-tab:cubic-bezier(.45,.05,.25,1);--dur:.38s;--dur-s:.28s;--dur-l:.45s;--ease:cubic-bezier(.25,.8,.25,1);
   --t-push:var(--dur-l);--t-seg:var(--dur-s);--e-push:var(--ease);--e-sheet:var(--ease);--ease-out:var(--ease);
   --mv:1}   /* 所有轉場都用這些變數；--mv：位移／縮放的倍數，「減少動態效果」時為 0（只剩 0.2 秒淡化） */
 
@@ -564,3 +564,6 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 /* 明細列：新的一列柔和展開 */
 @keyframes kvIn{from{opacity:0;transform:translateY(calc(-6px * var(--mv)))}}
 .kv.kvnew{animation:kvIn var(--dur-s) var(--ease) both}
+
+/* 底部分頁推移：舊頁複製一份固定在畫面上推出（在分頁列下面） */
+.pushold{position:fixed;top:0;bottom:0;z-index:4;pointer-events:none;overflow:hidden}

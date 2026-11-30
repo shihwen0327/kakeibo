@@ -48,7 +48,29 @@ W.countAll = root => root.querySelectorAll('[data-count]').forEach(el => { if (e
  *   其他：直接換（同頁小操作用 W.render({patch:true})，被換掉的區塊在 W.patch 裡交叉淡化）
  * opts.quiet：圖表、數字不重播（存檔、匯入後）；opts.top：捲回頂端 */
 const run = (update, opts = {}) => { animOn = !opts.quiet; try { update(); } finally { animOn = false; } if (opts.top) window.scrollTo({top: 0, behavior: 'instant'}); };
-W.transition = (update, dir, opts = {}) => (dir === 'left' || dir === 'right' || dir === 'tab') ? xfade(update, dir, opts) : run(update, opts);
+W.transition = (update, dir, opts = {}) => (dir === 'pushL' || dir === 'pushR') ? push(update, dir, opts) : (dir === 'left' || dir === 'right' || dir === 'tab') ? xfade(update, dir, opts) : run(update, opts);
+/* 底部四個分頁：整頁（含標題列）從旁邊推入、舊頁同步推出，兩頁並排移動、不重疊、不淡化 → 沒有殘影。
+   'pushL'：新頁從右邊進來（往右邊的分頁）；'pushR'：從左邊進來。時間 --dur-tab、緩入緩出（--ease-tab），不搶眼 */
+let pushCur = null;
+function push(update, dir, opts = {}) {
+  const app = document.getElementById('app'); if (pushCur) pushCur.cancel();
+  if (!app || !app.children.length || document.hidden || W.reduced()) return run(update, opts);
+  const sy = window.scrollY, r = app.getBoundingClientRect();
+  // 舊頁：照目前畫面的樣子複製一份，固定在畫面上（標題列一樣停在最上面）
+  const old = document.createElement('div'); old.className = 'pushold'; old.setAttribute('aria-hidden', 'true'); old.inert = true;
+  old.style.left = r.left + 'px'; old.style.width = r.width + 'px';
+  const inner = document.createElement('div'); inner.style.transform = `translateY(${-sy}px)`; inner.style.paddingTop = getComputedStyle(app).paddingTop; old.append(inner);
+  for (const c of app.children) { if (c.matches('.slold, .xfold')) continue; const k = c.cloneNode(true); k.removeAttribute('id'); k.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+    k.classList.remove('xfn'); k.style.opacity = ''; k.style.transform = ''; if (c.matches('.top')) { k.style.position = 'relative'; k.style.top = sy + 'px'; } inner.append(k); }
+  if (slideCur) { slideCur.cancel(); slideCur = null; }
+  run(update, opts); document.body.append(old);
+  const Wd = r.width, sg = dir === 'pushL' ? -1 : 1, D = ms('--dur-tab'), E = cssv('--ease-tab') || 'ease-in-out', nw = [...app.children].filter(c => !c.matches('.slold, .xfold'));
+  const as = [old.animate([{transform: 'translateX(0)'}, {transform: `translateX(${sg * Wd}px)`}], {duration: D, easing: E, fill: 'forwards'}),
+    ...nw.map(c => c.animate([{transform: `translateX(${-sg * Wd}px)`}, {transform: 'translateX(0)'}], {duration: D, easing: E}))];
+  let done = false; const fin = () => { if (done) return; done = true; old.remove(); if (pushCur === s) pushCur = null; };
+  const s = pushCur = {cancel: () => { as.forEach(a => a.finish()); fin(); }};
+  Promise.all(as.map(a => a.finished.catch(() => {}))).then(fin); xfGuard(as, fin, D);
+}
 // 固定不動的部分：標題列、提示列、主分段按鈕；其餘是內容區
 const isFixed = c => c.matches('.top, .banner, .mseg, .slold, .xfold');
 const contentOf = app => [...app.children].filter(c => !isFixed(c));

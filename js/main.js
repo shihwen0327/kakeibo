@@ -27,7 +27,9 @@ function tabFx() {
 /* 重畫之後：分段按鈕亮塊、大數字（播不播看 W.changed／cntPrev 的規則） */
 function fx(app) { W.segFx(app); W.countAll(app); }
 // 底部分頁：內容瞬間換（不轉場），捲回頂端；進入的那一頁圖表、大數字重播
-W.setTab = t => W.transition(() => { W.resetFx(t); W.U.tab = t; W.render(); }, 'tab', {top: true});   // 加亮混合交叉淡化＋新內容從下方 10px 移上來
+const TABS = ['pay', 'rec', 'sum', 'data'];
+W.setTab = t => { if (t === W.U.tab) return; const dir = TABS.indexOf(t) > TABS.indexOf(W.U.tab) ? 'pushL' : 'pushR';
+  W.transition(() => { W.resetFx(t); W.U.tab = t; W.render(); }, dir, {top: true}); };   // 整頁從旁邊推入（往右邊的分頁 → 從右邊進來）
 /* 內容區左右滑：換月份／年份（有 ‹ › 的頁面）。內容跟著手指，放開超過 30% 寬度或速度夠快就換，否則彈回；垂直捲動優先 */
 {
   const app = W.$('#app'); let nodes = null, btns = null;
