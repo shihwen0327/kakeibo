@@ -603,3 +603,9 @@ tr.gone td{color:var(--sub)}.cmpn{padding:0 16px 6px}
 /* 每月結餘 */
 .bal .ch{flex-wrap:wrap;gap:4px 10px}.balh{font-size:13px;color:var(--sub)}.balh b{font-size:15px;font-weight:700;color:var(--ink)}.balh b.green{color:var(--green)}.balh b.red{color:var(--red)}
 .balt{margin-top:6px}.rcn{margin-top:10px;padding-top:10px;border-top:.5px solid var(--hair);font-size:14px;line-height:1.6}.rcn>b{display:block;margin-bottom:2px}
+/* toast 上的按鈕（復原） */
+.toast.tact{display:flex;align-items:center;gap:14px;padding:6px 8px 6px 18px}.tbtn{height:32px;padding:0 14px;border-radius:16px;font-size:15px;font-weight:700;color:#ffd60a;background:rgba(255,255,255,.12)}
+/* 刪除區間紀錄 */
+.sr.delr{margin-top:10px;border-radius:12px}.qk{margin:0 auto 12px!important}.chks .ck{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:flex-end}.chks label{display:flex;align-items:center;gap:6px}
+.chks input{width:18px;height:18px;accent-color:var(--blue)}.pvn{font-size:15px;margin-bottom:6px}.pvn b{font-size:22px}.pb.dang{color:#fff;background:var(--red);border:0}.pb.dang:disabled{opacity:.4}
+.segc.qk{width:calc(100% - 32px)!important}.qk button{white-space:nowrap;font-size:12.5px;padding:0 4px}

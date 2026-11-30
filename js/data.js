@@ -8,7 +8,7 @@ W.renderData = () => {
   const lastM = W.shiftKey(W.today().slice(0, 6), -1);
   let h = `<div class="top"><span class="t">資料</span></div>${S.offline ? `<div class="banner">${esc(S.offline)}</div>` : ''}
     ${W.remindCard()}<div class="card"><div class="ch"><b>匯入每日家計簿 CSV</b></div><div class="note" style="margin:0 0 12px">每月初在每日家計簿匯出 CSV（例如 ${lastM.slice(0, 4)} 年 ${+lastM.slice(4)} 月分），選這裡上傳。用 UUID 判斷：新紀錄加入、改過的更新、相同的略過，重複上傳也不會重複。</div>
-    <button class="pb big" data-imp>${I.up}<span>選擇 CSV 檔案</span></button>${last ? `<div class="note" style="margin-top:10px">上次匯入：${new Date(last.at).toLocaleDateString('ja-JP')}・${esc(last.file)}</div>` : ''}</div>
+    <button class="pb big" data-imp>${I.up}<span>選擇 CSV 檔案</span></button><button class="sr delr" data-delr><span class="k red">刪除區間紀錄</span><span class="gt">›</span></button>${last ? `<div class="note" style="margin-top:10px">上次匯入：${new Date(last.at).toLocaleDateString('ja-JP')}・${esc(last.file)}</div>` : ''}</div>
     <div class="sec">留存資料</div><div class="sl">
       <div class="sr"><span class="k">收支紀錄</span><span class="v">${n.toLocaleString()} 筆</span></div>
       <div class="sr"><span class="k">幣別</span><span class="v">${Object.entries(byCur).map(([c, k]) => `${c} ${k.toLocaleString()}`).join('・')}</span></div>
@@ -18,7 +18,6 @@ W.renderData = () => {
     <div class="sec">匯入紀錄</div><div class="sl">${S.meta.imports.slice().reverse().map(x => `<div class="sr" style="align-items:flex-start;padding-top:10px;padding-bottom:10px"><span class="k" style="white-space:normal"><span style="font-size:15px">${new Date(x.at).toLocaleString('ja-JP', {dateStyle: 'short', timeStyle: 'short'})}</span><br><span class="sub" style="font-size:13px">${esc(x.file)}${x.note ? '・' + esc(x.note) : ''}</span><br><span style="font-size:13px">共 ${x.total} 筆：新增 <b class="green">${x.add}</b>・更新 <b>${x.upd}</b>・刪除 <b class="red">${x.del}</b></span></span>${W.fileReady(x.csv) ? `<a class="lk" href="${esc(W.fileUrl(x.csv))}" target="_blank" rel="noopener">原檔</a>` : ''}</div>`).join('') || '<div class="sr"><span class="k sub">還沒有</span></div>'}</div>
     <div class="sec">設定與匯出</div><div class="sl">
       <button class="sr" data-ms><span class="k">彙總的月份起算日</span><span class="v">${S.meta.settings.monthStart === 1 ? '每月 1 日（日曆月）' : `每月 ${S.meta.settings.monthStart} 日`}</span><span class="gt">›</span></button>
-      <button class="sr" data-delm><span class="k red">刪除某個月的收支紀錄</span><span class="gt">›</span></button>
       <button class="sr" data-exr><span class="k">匯出全部收支紀錄（CSV）</span><span class="gt">›</span></button>
       <button class="sr" data-exp><span class="k">匯出薪資明細（CSV）</span><span class="gt">›</span></button>
       <button class="sr" data-bak><span class="k">下載完整備份（JSON）</span><span class="gt">›</span></button>
@@ -38,16 +37,57 @@ W.renderData = () => {
         const merged = {app: 'wen-kakeibo', at: o.at, meta: Object.assign({}, S.meta, {settings: (o.meta || {}).settings || S.meta.settings}), slips: [...Object.values(S.ps).filter(p => !o.slips.some(x => x.id === p.id)), ...o.slips], recs: [...S.recs.filter(r => !o.recs.some(x => x[0] === r.id)).map(r => [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd]), ...o.recs]};
         W.toast('還原中…'); try { await W.importBackup(merged, () => {}); W.transition(() => { W.resetFx(); W.render(); }, 'fade', {long: true}); W.toast('已還原'); } catch (e) { W.toast('還原失敗：' + (e.message || '')); } }); };
     i.click(); };
-  app.querySelector('[data-delm]').onclick = e => { const ms = Object.keys(S.months).filter(k => Object.keys(S.months[k].r).length).sort().reverse().slice(0, 12);
-    if (!ms.length) return W.toast('沒有收支紀錄');
-    W.popover(e.currentTarget, ms.map(k => ({t: `${k.slice(0, 4)} 年 ${+k.slice(4)} 月（${Object.keys(S.months[k].r).length} 筆）`, f: () => {
-      const rs = Object.values(S.months[k].r), jp = rs.filter(r => r.cur === 'JPY'), out = jp.filter(r => !r.t).reduce((a, r) => a + r.a, 0), inc = jp.filter(r => r.t).reduce((a, r) => a + r.a, 0);
-      W.confirm(`刪除 ${k.slice(0, 4)} 年 ${+k.slice(4)} 月的收支紀錄？`, `共 ${rs.length} 筆（日圓支出 ¥${yen(out)}、收入 ¥${yen(inc)}），會一起從 Google 試算表刪除。刪除後可以再匯入新的 CSV。`, '刪除', async () => {
-        const n = W.deleteMonth(k); try { await W.flush(); } catch (e) {} W.render({patch: true}); W.toast(`已刪除 ${n} 筆`); });
-    }})));
-  };
+  app.querySelector('[data-delr]').onclick = openDelRange;
   app.querySelector('[data-exr]').onclick = exportRecs; const cn = app.querySelector('[data-conn]'); if (cn && !W.Store.inClaude) cn.onclick = () => W.openConnect(true); app.querySelector('[data-exp]').onclick = exportPay;
 };
+/* 刪除區間紀錄：選日期（含頭尾）、快速選擇、篩選收支／幣別，下方即時預覽；確認後先下載這些紀錄的備份，再刪除（走待送清單），toast 5 秒內可復原 */
+const iso = d => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, unIso = v => String(v || '').replace(/-/g, '');
+function openDelRange() {
+  const cur = W.monthKey(W.today()), allCurs = [...new Set(S.recs.map(r => r.cur))].sort((a, b) => a === 'JPY' ? -1 : b === 'JPY' ? 1 : a < b ? -1 : 1);
+  const QUICK = {this: () => W.monthRange(cur), prev: () => W.monthRange(W.shiftKey(cur, -1)), after10: () => { const [a, b] = W.monthRange(cur); return [a.slice(0, 6) + '10' < a ? a : a.slice(0, 6) + '10', b]; }};
+  const [f0, t0] = QUICK.this();
+  const st = {from: f0, to: t0, quick: 'this', kinds: {0: true, 1: true}, curs: Object.fromEntries(allCurs.map(c => [c, true]))};
+  const filt = () => { const k = [st.kinds[0] && '支出', st.kinds[1] && '收入'].filter(Boolean), c = allCurs.filter(x => st.curs[x]);
+    return k.length === 2 && c.length === allCurs.length ? '全部' : `${k.length === 2 ? '支出・收入' : k.join('') || '—'}／${c.length === allCurs.length ? '全部幣別' : c.join('・') || '—'}`; };
+  W.page('modal', pg => {
+    pg.in.innerHTML = W.head(W.bx('x', I.x, '取消'), '刪除區間紀錄') + `
+      <div class="segc sm qk">${[['this', '本月'], ['prev', '上個月'], ['after10', '本月 10 日以後'], ['custom', '自訂']].map(([k, t]) => `<button data-q="${k}">${t}</button>`).join('')}</div>
+      <div class="fc"><label class="fr"><span class="k">開始日期</span><input type="date" id="df"></label><label class="fr"><span class="k">結束日期</span><input type="date" id="dt"></label></div>
+      <div class="sec">篩選</div><div class="fc chks">
+        <div class="fr"><span class="k">收支</span><span class="ck">${[[0, '支出'], [1, '收入']].map(([k, t]) => `<label><input type="checkbox" data-kd="${k}" checked> ${t}</label>`).join('')}</span></div>
+        <div class="fr"><span class="k">幣別</span><span class="ck">${allCurs.map(c => `<label><input type="checkbox" data-cu="${esc(c)}" checked> ${esc(c)}</label>`).join('')}</span></div></div>
+      <div class="sec">預覽</div><div class="card" id="pv"></div>
+      <div class="note" style="padding:0 16px">之後再匯入涵蓋這段期間的每日家計簿 CSV，這些紀錄會依 UUID 重新加回來（例如這個月還沒過完，先刪掉，月底再匯入完整的）。</div>
+      <div class="bb"><button class="pb big dang" data-go disabled>刪除</button></div><div style="height:24px"></div>`;
+    const g = q => pg.in.querySelector(q), df = g('#df'), dt = g('#dt');
+    const draw = () => {
+      df.value = iso(st.from); dt.value = iso(st.to);
+      pg.in.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === st.quick)); W.segFx(pg.in);
+      const L = st.from <= st.to ? W.rangeRecs(st.from, st.to, st.kinds, st.curs) : [], A = L.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0), by = {};
+      for (const r of L) { const x = by[r.cur] || (by[r.cur] = {e: 0, i: 0}); if (r.t) x.i += r.a; else x.e += r.a; }
+      g('#pv').innerHTML = st.from > st.to ? '<div class="red">結束日期要在開始日期之後</div>' : `<div class="pvn"><b class="num">${L.length}</b> 筆符合</div>
+        ${L.length ? `<table class="tbl sm">${Object.entries(by).map(([c, x]) => `<tr><td>${esc(c)}</td><td class="n">支出 ${W.amt(x.e, c)}</td><td class="n green">收入 ${W.amt(x.i, c)}</td></tr>`).join('')}
+        <tr><td>日期</td><td class="n" colspan="2">${W.ymd(A[0].d)}〜${W.ymd(A.at(-1).d)}</td></tr></table>
+        <div class="sub" style="font-size:13px;margin:10px 0 4px">前 ${Math.min(5, A.length)} 筆</div><table class="tbl sm">${A.slice(0, 5).map(r => `<tr><td>${W.ymd(r.d)}</td><td>${esc(r.c)}</td><td class="n ${r.t ? 'green' : ''}">${r.cur !== 'JPY' ? esc(r.cur) + ' ' : ''}${W.amt(r.a, r.cur)}</td></tr>`).join('')}</table>` : ''}`;
+      const go = g('[data-go]'); go.disabled = !L.length; go.textContent = `刪除 ${L.length} 筆`; go._L = L;
+    };
+    pg.in.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { st.quick = b.dataset.q; if (QUICK[st.quick]) [st.from, st.to] = QUICK[st.quick](); draw(); });
+    df.onchange = () => { if (df.value) { st.from = unIso(df.value); st.quick = 'custom'; } draw(); };
+    dt.onchange = () => { if (dt.value) { st.to = unIso(dt.value); st.quick = 'custom'; } draw(); };
+    pg.in.querySelectorAll('[data-kd]').forEach(c => c.onchange = () => { st.kinds[c.dataset.kd] = c.checked; draw(); });
+    pg.in.querySelectorAll('[data-cu]').forEach(c => c.onchange = () => { st.curs[c.dataset.cu] = c.checked; draw(); });
+    g('[data-x]').onclick = () => pg.close();
+    g('[data-go]').onclick = () => { const L = g('[data-go]')._L || []; if (!L.length) return;
+      W.confirm(`刪除 ${W.ymd(st.from)}〜${W.ymd(st.to)} 的 ${L.length} 筆紀錄？`, '刪除前會先下載一份這些紀錄的備份。', '刪除', async () => {
+        const now = new Date(), stamp = `${W.today()}-${W.pad(now.getHours())}${W.pad(now.getMinutes())}`;
+        await W.download(`wen-kakeibo-deleted-${stamp}.json`, JSON.stringify({app: 'wen-kakeibo', v: 1, at: now.toISOString(), meta: {settings: S.meta.settings}, slips: [], recs: L.map(W.packRec)}), 'application/json');
+        const undo = W.deleteRecs(L, `刪除 ${W.ymd(st.from)}〜${W.ymd(st.to)} 的紀錄（${filt()}）`);
+        pg.close(); W.render({patch: true});
+        W.toast(`已刪除 ${L.length} 筆`, {act: '復原', ms: 5000, f: () => { undo(); W.render({patch: true}); W.toast(`已復原 ${L.length} 筆`); }}); });
+    };
+    draw();
+  });
+}
 W.pickCsv = () => pickCsv();
 function pickCsv() { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv'; inp.onchange = () => inp.files[0] && readCsv(inp.files[0]); inp.click(); }
 async function readCsv(file) {

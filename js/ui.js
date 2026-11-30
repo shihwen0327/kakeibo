@@ -239,7 +239,11 @@ W.drag = (el, o) => {
 };
 
 /* ---- 提示、toast ---- */
-W.toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; document.body.append(t); setTimeout(() => leave(t, ms('--dur-s')), 2600); };
+// toast：o.act＋o.f＝右邊加一個按鈕（例如「復原」），o.ms＝顯示多久
+W.toast = (m, o = {}) => { const t = document.createElement('div'); t.className = 'toast' + (o.act ? ' tact' : ''); t.setAttribute('role', 'status'); t.textContent = m;
+  let done = false; const bye = () => { if (done) return; done = true; leave(t, ms('--dur-s')); };
+  if (o.act) { const b = document.createElement('button'); b.className = 'tbtn'; b.textContent = o.act; b.onclick = () => { if (done) return; bye(); o.f && o.f(); }; t.append(b); }
+  document.body.append(t); setTimeout(bye, o.ms || 2600); };
 W.alert = (title, msg, btns) => {
   const m = document.createElement('div'); m.className = 'mask dim'; m.style.cssText = 'display:grid;place-items:center';
   m.innerHTML = `<div class="alert" role="dialog"><div class="at">${esc(title)}</div>${msg ? `<div class="am">${esc(msg)}</div>` : ''}<div class="ab2">${btns.map((b, i) => `<button data-i="${i}" class="${b.s || ''}">${esc(b.t)}</button>`).join('')}</div></div>`;

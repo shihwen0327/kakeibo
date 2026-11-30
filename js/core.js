@@ -150,9 +150,9 @@ W.uploadFile = async (blob, name, folder) => {
 W.fileReady = ref => !!ref && !String(ref).startsWith('pending:');   // pending:＝還在待送清單裡、沒有上傳完的檔案
 W.fileUrl = ref => !W.fileReady(ref) ? '' : String(ref).startsWith('gd:') ? 'https://drive.google.com/file/d/' + encodeURIComponent(ref.slice(3)) + '/view' : '/_blob/' + ref;
 W.canFiles = () => Store.mode === 'gas' || (Store.mode === 'claude' && !!Store.assets);
-W.download = async (name, text) => {
+W.download = async (name, text, type = 'text/csv') => {
   if (Store.dl) { try { await Store.dl.save({filename: name, data: text}); } catch (e) { if (e && e.code !== 'cancelled') W.toast('沒有下載'); } return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'text/csv'})); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 };
 
 /* ================= 資料 ================= */
@@ -373,7 +373,7 @@ W.seed = async prog => {
 };
 
 /* 備份檔：整份資料（設定、匯入紀錄、薪資單、收支）存成一個 JSON；換儲存位置或上線時匯入 */
-const packRec = r => [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd];
+const packRec = W.packRec = r => [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd];
 const unpackRec = ([id, d, t, c, p, a, cur, m, ac, tg, memo, upd]) => ({id, d, t, c, p, a, cur, m, ac, tg: tg ? tg.split('|') : [], memo, upd});
 W.exportBackup = () => { const o = {app: 'wen-kakeibo', v: 1, at: new Date().toISOString(), meta: S.meta, slips: Object.values(S.ps), recs: S.recs.map(packRec)};
   W.download(`wen-kakeibo-backup-${today()}.json`, JSON.stringify(o)); };
@@ -396,12 +396,17 @@ W.seedUpdate = async () => {
 };
 
 /* 一次性：刪除 2026/11/10 以後的收支紀錄（11 月還沒過完，之後匯入完整 CSV 再補） */
-// 刪除某個日曆月（ym = 'YYYYMM'）的全部收支紀錄，記在匯入紀錄裡；回傳刪掉的筆數
-W.deleteMonth = ym => {
-  const m = S.months[ym]; const ids = m ? Object.keys(m.r) : []; if (!ids.length) return 0;
-  delete S.months[ym]; rebuild(); Store.be.delRecs(['r' + ym], ids);
-  S.meta.imports.push({at: new Date().toISOString(), manual: true, file: '手動刪除', note: `${ym.slice(0, 4)} 年 ${+ym.slice(4)} 月的全部收支紀錄`, total: ids.length, add: 0, upd: 0, del: ids.length});
-  W.saveMeta(); return ids.length;
+/* 刪除區間紀錄（資料頁）：from／to＝'YYYYMMDD'（含頭尾），kinds＝{0:支出,1:收入}，curs＝{JPY:true,…} */
+W.rangeRecs = (from, to, kinds, curs) => S.recs.filter(r => r.d >= from && r.d <= to && kinds[r.t] && curs[r.cur]);
+// 刪掉 L（走待送清單，不會遺失），記一筆匯入紀錄；回傳 undo()：寫回這些紀錄、拿掉那筆匯入紀錄
+W.deleteRecs = (L, note) => {
+  const keys = new Set(), ids = [];
+  for (const r of L) { const k = r.d.slice(0, 6); if (S.months[k] && S.months[k].r[r.id]) { delete S.months[k].r[r.id]; keys.add('r' + k); ids.push(r.id); } }
+  rebuild(); if (ids.length) Store.be.delRecs([...keys], ids);
+  const log = {at: new Date().toISOString(), manual: true, file: '手動刪除', note, total: ids.length, add: 0, upd: 0, del: ids.length};
+  S.meta.imports.push(log); W.saveMeta();
+  return () => { for (const r of L) (S.months[r.d.slice(0, 6)] || (S.months[r.d.slice(0, 6)] = {r: {}})).r[r.id] = r; rebuild(); Store.be.putRecs(L);
+    S.meta.imports = S.meta.imports.filter(x => x !== log); W.saveMeta(); };
 };
 W.purgeOnce = () => {
   if (S.meta.purge20261110) return 0;
