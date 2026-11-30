@@ -85,6 +85,10 @@ const cloneOf = nodes => { const old = document.createElement('div'); old.classN
 const bezier = css => { const m = /cubic-bezier\(([^)]+)\)/.exec(css); if (!m) return t => t; const [x1, y1, x2, y2] = m[1].split(',').map(Number);
   const f = (a, b, u) => 3 * a * u * (1 - u) * (1 - u) + 3 * b * u * u * (1 - u) + u * u * u;
   return t => { let lo = 0, hi = 1; for (let i = 0; i < 30; i++) { const u = (lo + hi) / 2; if (f(x1, x2, u) < t) lo = u; else hi = u; } return f(y1, y2, (lo + hi) / 2); }; };
+// 新舊錯開：舊的在前 40% 時間淡出、新的從 30% 開始淡入 → 兩份幾乎不會同時半透明疊在一起（不會有殘影）
+const OUT_END = .4, IN_START = .3, cl = x => Math.max(0, Math.min(1, x));
+const fadeOutAt = t => { const u = cl(t / OUT_END); return (1 - u) * (1 - u); }, fadeInAt = t => { const v = cl((t - IN_START) / (1 - IN_START)); return 1 - (1 - v) ** 3; };
+const FADE_OUT = Array.from({length: 9}, (_, i) => ({offset: i / 8, opacity: fadeOutAt(i / 8)})), FADE_IN = Array.from({length: 9}, (_, i) => ({offset: i / 8, opacity: fadeInAt(i / 8)}));
 let slideCur = null;
 W.slideFrom = null;   // 手勢放開時的位置（px），讓推移從手指所在處接續
 function xfade(update, dir, opts = {}) {
@@ -99,22 +103,15 @@ function xfade(update, dir, opts = {}) {
   if (opts.top) old.style.top = (parseFloat(old.style.top) + window.scrollY) + 'px';
   app.append(old); xfBegin(app);
   const nw = contentOf(app), D = ms(dir === 'tab' ? '--dur' : '--dur-l'), E = EASE(), sg = dir === 'left' ? -1 : 1, mv = red ? 0 : 1;
-  const oFrom = dir === 'tab' ? 'none' : `translateX(${x0}px)`, oTo = dir === 'tab' ? 'none' : `translateX(${x0 + mv * sg * .35 * Wd}px)`;
-  const nFrom = dir === 'tab' ? `translateY(${mv * 10}px)` : `translateX(${mv * (x0 - sg * .35 * Wd)}px)`;
   nw.forEach(c => { c.style.transform = ''; c.classList.add('xfn'); });
   // 外層只負責位置（不加 transform、z-index，否則會自成一組、加亮混合失效）；移動和淡化都放在每個複製區塊上
-  let kOld, kNew;
-  if (dir === 'tab') {
-    kOld = [{transform: oFrom, opacity: o0}, {transform: oTo, opacity: 0}]; kNew = [{transform: nFrom, opacity: 0}, {transform: 'none', opacity: 1}];
-  } else {
-    // 推移時新舊兩層各有一部分滑出畫面：按每一幀「還在畫面上的比例」補回透明度，畫面上兩層加起來始終 100%（不會在中間變暗）
-    const bz = bezier(E), xo0 = x0, xo1 = x0 + mv * sg * .35 * Wd, xn0 = mv * (x0 - sg * .35 * Wd); kOld = []; kNew = [];
-    for (let i = 0; i <= 16; i++) { const t = i / 16, e = bz(t), xo = xo0 + (xo1 - xo0) * e, xn = xn0 * (1 - e);
-      const vo = Math.max(0, 1 - Math.abs(xo) / Wd), vn = Math.max(0, 1 - Math.abs(xn) / Wd), a = o0 * (1 - e), b = e, k = (a + b) / Math.max(.01, a * vo + b * vn) * (1 + .2 * (1 - Math.min(vo, vn)));   /* 內容左右分佈不均（文字靠左、金額靠右），多補一點 */
-      kOld.push({offset: t, transform: `translateX(${xo}px)`, opacity: Math.min(1, a * k)}); kNew.push({offset: t, transform: `translateX(${xn}px)`, opacity: Math.min(1, b * k)}); }
-  }
-  const lin = dir === 'tab' ? E : 'linear';
-  const as = [...[...old.children].map(k => k.animate(kOld, {duration: D, easing: lin, fill: 'forwards'})), ...nw.map(c => c.animate(kNew, {duration: D, easing: lin}))];
+  // 位置照曲線移動；透明度新舊錯開（見 fadeOutAt／fadeInAt），推移時再按「還在畫面上的比例」補一點，滑出邊緣的那層不會顯得太淡
+  const bz = bezier(E), kOld = [], kNew = [];
+  for (let i = 0; i <= 16; i++) { const t = i / 16, e = bz(t), a = o0 * fadeOutAt(t), b = fadeInAt(t);
+    if (dir === 'tab') { kOld.push({offset: t, opacity: a}); kNew.push({offset: t, transform: `translateY(${mv * 10 * (1 - e)}px)`, opacity: b}); continue; }
+    const xo = x0 + mv * sg * .35 * Wd * e, xn = mv * (x0 - sg * .35 * Wd) * (1 - e), vo = Math.max(.05, 1 - Math.abs(xo) / Wd), vn = Math.max(.05, 1 - Math.abs(xn) / Wd);
+    kOld.push({offset: t, transform: `translateX(${xo}px)`, opacity: Math.min(1, a / vo)}); kNew.push({offset: t, transform: `translateX(${xn}px)`, opacity: Math.min(1, b === 1 ? 1 : b / vn)}); }
+  const as = [...[...old.children].map(k => k.animate(kOld, {duration: D, easing: 'linear', fill: 'forwards'})), ...nw.map(c => c.animate(kNew, {duration: D, easing: 'linear'}))];
   let done = false; const fin = () => { if (done) return; done = true; old.remove(); nw.forEach(c => c.classList.remove('xfn')); xfEnd(app); if (slideCur === s) slideCur = null; };
   const s = slideCur = {cancel: () => { as.forEach(a => a.cancel()); fin(); }};
   Promise.all(as.map(a => a.finished.catch(() => {}))).then(fin); xfGuard(as, fin, D);   // 保險：動畫被打斷也一定收尾
@@ -138,11 +135,11 @@ W.patch = (box, html) => {
   const fadeOut = snaps.filter(x => !(keep.has(x.c) && top(x.c) === x.y)), stay = new Set(snaps.filter(x => !fadeOut.includes(x)).map(x => x.c));
   const fadeIn = out.slice(d0).filter(n => !isFixed(n) && !stay.has(n));
   if (!fadeOut.length && !fadeIn.length) return;
-  const D = ms('--dur-s'), E = EASE();
+  const D = ms('--dur-s');
   fadeOut.forEach(x => { x.k.classList.replace('slold', 'xfold'); x.k.style.top = x.y + 'px'; x.k.style.height = x.h + 'px'; box.append(x.k); });
   xfBegin(box);
-  const as = [...fadeOut.flatMap(x => [...x.k.children].map(k => k.animate([{opacity: 1}, {opacity: 0}], {duration: D, easing: E, fill: 'forwards'}))),
-    ...fadeIn.map(n => { n.classList.add('xfn'); return n.animate([{opacity: 0}, {opacity: 1}], {duration: D, easing: E}); })];
+  const as = [...fadeOut.flatMap(x => [...x.k.children].map(k => k.animate(FADE_OUT, {duration: D, easing: 'linear', fill: 'forwards'}))),
+    ...fadeIn.map(n => { n.classList.add('xfn'); return n.animate(FADE_IN, {duration: D, easing: 'linear'}); })];
   let done = false; const fin = () => { if (done) return; done = true; fadeOut.forEach(x => x.k.remove()); fadeIn.forEach(n => n.classList.remove('xfn')); xfEnd(box); };
   Promise.all(as.map(a => a.finished.catch(() => {}))).then(fin); xfGuard(as, fin, D);   // 保險：動畫被打斷也一定收尾
 };
