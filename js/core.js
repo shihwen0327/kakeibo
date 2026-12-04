@@ -150,7 +150,16 @@ W.uploadFile = async (blob, name, folder) => {
 W.fileReady = ref => !!ref && !String(ref).startsWith('pending:');   // pending:＝還在待送清單裡、沒有上傳完的檔案
 W.fileUrl = ref => !W.fileReady(ref) ? '' : String(ref).startsWith('gd:') ? 'https://drive.google.com/file/d/' + encodeURIComponent(ref.slice(3)) + '/view' : '/_blob/' + ref;
 W.canFiles = () => Store.mode === 'gas' || (Store.mode === 'claude' && !!Store.assets);
+/* iPhone App（Capacitor）裡：WebView 不支援 <a download>，改成先寫到 App 的暫存資料夾，再開分享面板（可以「儲存到檔案」、AirDrop、傳訊息） */
+W.native = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+let capFS = null, capShare = null;
+const nativeSave = async (name, text) => {
+  capFS = capFS || Capacitor.registerPlugin('Filesystem'); capShare = capShare || Capacitor.registerPlugin('Share');
+  const {uri} = await capFS.writeFile({path: name, data: text, directory: 'CACHE', encoding: 'utf8'});
+  try { await capShare.share({title: name, files: [uri]}); } catch (e) { if (!/cancel/i.test(String(e && (e.message || e)))) throw e; }
+};
 W.download = async (name, text, type = 'text/csv') => {
+  if (W.native()) { try { await nativeSave(name, text); } catch (e) { W.toast('沒有存到：' + (e.message || e)); } return; }
   if (Store.dl) { try { await Store.dl.save({filename: name, data: text}); } catch (e) { if (e && e.code !== 'cancelled') W.toast('沒有下載'); } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 };

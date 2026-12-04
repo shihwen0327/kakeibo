@@ -1,0 +1,21 @@
+{
+  "name": "wen-kakeibo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Wen 記帳：網頁版（GitHub Pages）＋ iPhone App（Capacitor）",
+  "scripts": {
+    "build": "node scripts/build-www.mjs",
+    "sync": "npm run build && npx cap sync ios",
+    "ios": "npm run sync && npx cap open ios",
+    "test": "node test/run.js"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/ios": "8.6.2",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

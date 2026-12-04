@@ -1,0 +1,10 @@
+{
+  "appId": "app.wenkakeibo.ios",
+  "appName": "Wen 記帳",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#000000"
+  }
+}

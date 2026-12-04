@@ -46,6 +46,29 @@
 
 備份檔可以在 App「資料 → 從備份檔還原」選回來。
 
+## iPhone App（不用 GitHub Pages 網址）
+
+`ios/` 是用 [Capacitor](https://capacitorjs.com) 包好的 iPhone App：網頁版的檔案整份打包在 App 裡，打開不用連 GitHub Pages（資料一樣存在你的 Google 試算表）。網頁版照舊可以用。
+
+**需要**：一台 Mac、[Xcode](https://apps.apple.com/app/xcode/id497799835)（App Store 免費）、[Node.js](https://nodejs.org)、Apple ID。
+
+第一次：
+
+1. 在 Mac 上 `git clone` 這個 repo，進到資料夾執行 `npm install`。
+2. `npm run ios`：把網頁檔複製到 `www/`、同步到 `ios/`，並打開 Xcode。
+3. Xcode 左邊點「App」專案 → TARGETS「App」→「Signing & Capabilities」：
+   - Team 選你的 Apple ID（沒有的話按「Add Account…」登入）。
+   - Bundle Identifier 改成你自己的，例如 `com.你的名字.kakeibo`（`app.wenkakeibo.ios` 只是預設值，可能已被別人用）。
+4. iPhone 用線接上 Mac → 上方裝置選你的 iPhone → 按 ▶︎（Run）。第一次 iPhone 要到「設定 → 隱私權與安全性 → 開發者模式」打開，並在「設定 → 一般 → VPN 與裝置管理」信任你的開發者憑證。
+5. App 裡第一次要重新輸入 Apps Script 網址和密碼（App 和 Safari 的資料分開存）。
+
+- **免費 Apple ID**：裝在自己的 iPhone 上，7 天後要用 Xcode 再按一次 ▶︎ 才能繼續開。
+- **Apple Developer Program（每年 99 美元）**：可以裝一年、用 TestFlight，或上架 App Store（Xcode → Product → Archive → Distribute App）。
+
+之後更新：`git pull` 後執行 `npm run ios`，在 Xcode 按 ▶︎ 重新安裝（App 裡的程式不會自己更新）。
+
+App 裡「下載備份」「匯出 CSV」改成分享面板，可以選「儲存到檔案」。圖示、啟動畫面用 `node scripts/make-ios-assets.js` 重新產生。
+
 ## PDF 讀取規則
 
 `js/parse.js`：`GENERIC` 依版面判讀任何有文字的薪資單（數字對到同列左邊或正上方的項目名稱，用「支給／控除／勤怠」標題分區），`parseGensen` 讀源泉徴収票。某家格式讀不準時，在 `PROFILES` 前面加一組專用 profile，其他不用動。
@@ -72,4 +95,7 @@ js/main.js                 啟動、連線設定
 vendor/                    pdf.js（Mozilla，Apache-2.0）
 apps-script/               Google Apps Script 後端
 sw.js, manifest.webmanifest, icons/   加到主畫面、離線快取
+package.json, capacitor.config.json   iPhone App 設定（Capacitor）
+scripts/                   打包 App 用（build-www.mjs、make-ios-assets.js）
+ios/                       iPhone App 的 Xcode 專案
 ```
