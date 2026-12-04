@@ -238,6 +238,13 @@ W.drag = (el, o) => {
   el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
 };
 
+/* ---- 開場動畫：圖示放大 1.35 倍淡出、黑底同時淡出（0.5 秒）；減少動態效果時只淡出 ---- */
+W.hideSplash = () => { const sp = document.getElementById('splash'); if (!sp || sp._out) return; sp._out = true;
+  const red = W.reduced(), D = red ? 200 : 500, E = 'cubic-bezier(.4,0,.2,1)';
+  const as = [sp.animate([{opacity: 1}, {opacity: 0}], {duration: D, easing: E, fill: 'forwards', delay: red ? 0 : 60})];
+  if (!red) as.push(sp.querySelector('svg').animate([{transform: 'scale(1)', opacity: 1}, {transform: 'scale(1.35)', opacity: 0}], {duration: D, easing: E, fill: 'forwards'}));
+  sp.querySelector('span').style.display = 'none';
+  Promise.all(as.map(a => a.finished.catch(() => {}))).then(() => sp.remove()); setTimeout(() => sp.remove(), D + 400); };
 /* ---- 提示、toast ---- */
 // toast：o.act＋o.f＝右邊加一個按鈕（例如「復原」），o.ms＝顯示多久
 W.toast = (m, o = {}) => { const t = document.createElement('div'); t.className = 'toast' + (o.act ? ' tact' : ''); t.setAttribute('role', 'status'); t.textContent = m;

@@ -67,7 +67,7 @@
 
 之後更新：`git pull` 後執行 `npm run ios`，在 Xcode 按 ▶︎ 重新安裝（App 裡的程式不會自己更新）。
 
-App 裡「下載備份」「匯出 CSV」改成分享面板，可以選「儲存到檔案」。圖示、啟動畫面用 `node scripts/make-ios-assets.js` 重新產生。
+App 裡「下載備份」「匯出 CSV」改成分享面板，可以選「儲存到檔案」。圖示、啟動畫面（網頁版和 App 版）都用 `node scripts/make-icons.js` 重新產生。
 
 ## PDF 讀取規則
 
@@ -96,6 +96,6 @@ vendor/                    pdf.js（Mozilla，Apache-2.0）
 apps-script/               Google Apps Script 後端
 sw.js, manifest.webmanifest, icons/   加到主畫面、離線快取
 package.json, capacitor.config.json   iPhone App 設定（Capacitor）
-scripts/                   打包 App 用（build-www.mjs、make-ios-assets.js）
+scripts/                   打包 App（build-www.mjs）、產生圖示和啟動畫面（make-icons.js）
 ios/                       iPhone App 的 Xcode 專案
 ```

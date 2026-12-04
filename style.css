@@ -609,3 +609,8 @@ tr.gone td{color:var(--sub)}.cmpn{padding:0 16px 6px}
 .sr.delr{margin-top:10px;border-radius:12px}.qk{margin:0 auto 12px!important}.chks .ck{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:flex-end}.chks label{display:flex;align-items:center;gap:6px}
 .chks input{width:18px;height:18px;accent-color:var(--blue)}.pvn{font-size:15px;margin-bottom:6px}.pvn b{font-size:22px}.pb.dang{color:#fff;background:var(--red);border:0}.pb.dang:disabled{opacity:.4}
 .segc.qk{width:calc(100% - 32px)!important}.qk button{white-space:nowrap;font-size:12.5px;padding:0 4px}
+/* 開場：跟 iPhone 啟動畫面（icons/splash/）同樣的黑底＋中間 120px 圖示，接著圖示放大淡出、露出內容（W.hideSplash） */
+#splash{position:fixed;inset:0;z-index:100;background:#000;display:grid;place-items:center;pointer-events:none}
+#splash svg{width:120px;height:120px;grid-area:1/1}
+#splash span{grid-area:1/1;transform:translateY(96px);font-size:13px;color:var(--sub);opacity:0;animation:splashTxt .3s ease 1.5s forwards}   /* 等比較久才出現「載入中…」 */
+@keyframes splashTxt{to{opacity:1}}

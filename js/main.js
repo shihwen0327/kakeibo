@@ -77,6 +77,7 @@ W.openConnect = (fromSettings) => {
   return pg;
 };
 async function welcome() {
+  W.hideSplash();
   const seed = await W.hasSeed();
   W.$('#app').innerHTML = `<div class="loading"><div style="max-width:340px">
     <div style="font-size:44px">📒</div><h2 style="margin:8px 0">Wen 記帳</h2>
@@ -91,7 +92,7 @@ async function welcome() {
   const cn = W.$('#cn'); if (cn) cn.onclick = () => W.openConnect(true);
   W.$('#emp').onclick = () => run(() => W.importBackup({app: 'wen-kakeibo', slips: [], recs: []}, prog));
 }
-function start() { W.transition(() => { W.resetFx(); W.$('#tabs').hidden = false; W.render(); }); }   // 從歡迎畫面／載入完成進入 App：瞬間換，圖表、數字重播
+function start() { W.transition(() => { W.resetFx(); W.$('#tabs').hidden = false; W.render(); }); W.hideSplash(); }   // 從歡迎畫面／載入完成進入 App：瞬間換，圖表、數字重播
 async function prep() {   // 每次拿到伺服器資料後做的一次性整理（已做過的會直接跳過）
   try { await W.seedUpdate(); } catch (e) {}
   try { if (W.purgeOnce()) await W.flush(); } catch (e) { console.error("purge", e); }
@@ -102,7 +103,7 @@ async function boot2() {
   if (snap && snap.meta) { W.setData(W.Store.be.apply(snap)); start(); W.refresh(); W.Store.be.tick(); return; }
   let d = null;
   try { d = await W.Store.be.load(); }
-  catch (e) { W.$('#app').innerHTML = `<div class="loading"><div><p>讀取資料失敗：${esc(e.message || e.code || '')}</p><p class="note">請確認網路後重新整理。</p>${W.Store.mode === 'gas' ? '<button class="pb" id="rc">檢查連線設定</button>' : ''}</div></div>`; const rc = W.$('#rc'); if (rc) rc.onclick = () => W.openConnect(true); return; }
+  catch (e) { W.hideSplash(); W.$('#app').innerHTML = `<div class="loading"><div><p>讀取資料失敗：${esc(e.message || e.code || '')}</p><p class="note">請確認網路後重新整理。</p>${W.Store.mode === 'gas' ? '<button class="pb" id="rc">檢查連線設定</button>' : ''}</div></div>`; const rc = W.$('#rc'); if (rc) rc.onclick = () => W.openConnect(true); return; }
   if (W.Store.mode === 'local') S.offline = W.Store.inClaude ? '沒有連到 Claude 的資料庫（未登入或預覽模式），資料只存在這台裝置的瀏覽器。' : '目前只存在這台裝置。到「資料 → 儲存位置」可以連到 Google 試算表。';
   if (!d) return welcome();
   W.setData(d);
@@ -167,5 +168,5 @@ if ('serviceWorker' in navigator) {
 }
 W.showUpdate = () => { const f = () => { if (document.querySelector('.upd')) return; if (W.stack.length || document.querySelector('.mask')) return setTimeout(f, 700);
   const b = document.createElement('button'); b.className = 'upd'; b.setAttribute('role', 'status'); b.textContent = '已有新版本，點一下更新'; b.onclick = () => location.reload(); document.body.append(b); }; f(); };
-(async () => { await W.Store.init(); if (W.Store.mode === 'setup') return W.openConnect(false); boot2(); })();
+(async () => { await W.Store.init(); if (W.Store.mode === 'setup') { W.hideSplash(); return W.openConnect(false); } boot2(); })();
 }
