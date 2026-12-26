@@ -34,6 +34,7 @@
 
 - App：改完推到 `main`，GitHub Pages 自動更新（重新整理即可）。
 - Apps Script：`Code.gs` 有改時，貼上新版 → 部署 → 管理部署作業 → 編輯 → 版本選「新版本」→ 部署（網址不變）。
+  - 用 [clasp](https://github.com/google/clasp) 的話：在 `apps-script/` 放一份 `.clasp.json`（`clasp clone-script <scriptId>` 產生，已在 `.gitignore`，不會進 repo），之後 `clasp push` 推程式碼、`clasp update-deployment <deploymentId>` 更新部署，網址一樣不變。
 
 ## 自動備份到 Drive
 

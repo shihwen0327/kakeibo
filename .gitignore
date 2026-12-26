@@ -1,2 +1,4 @@
 node_modules/
 www/
+.clasp.json
+.clasprc.json
