@@ -614,64 +614,65 @@ tr.gone td{color:var(--sub)}.cmpn{padding:0 16px 6px}
 #splash svg{width:120px;height:120px;grid-area:1/1}
 #splash span{grid-area:1/1;transform:translateY(96px);font-size:13px;color:var(--sub);opacity:0;animation:splashTxt .3s ease 1.5s forwards}   /* 等比較久才出現「載入中…」 */
 @keyframes splashTxt{to{opacity:1}}
-/* ===== 小幫手（js/crew.js）：坐在分頁列左上方的三隻 ===== */
-.crew{position:fixed;left:calc(max(16px, 50% - 264px) + 10px);bottom:calc(env(safe-area-inset-bottom) + 68px);z-index:41;display:flex;align-items:flex-end;pointer-events:none;transition:transform .35s cubic-bezier(.3,.7,.4,1)}
-.crew.onpage{transform:translateY(58px) scale(.82);transform-origin:0 100%}.crew.onpage .cm{pointer-events:none}   /* 頁面裡縮小、點擊穿過（不擋輸入框） */   /* 明細頁、新增畫面裡：坐到畫面最下面 */
-body.crew-on .page>.in{padding-bottom:calc(env(safe-area-inset-bottom) + 64px)}
-.crew.raised{z-index:45}.crew.tuck{opacity:0;transition:opacity .25s ease}
-.cm{position:relative;pointer-events:auto;width:46px;height:50px;padding:0;margin:0 -3px;background:none;transform-origin:50% 100%}
+/* ===== 小幫手（js/crew.js）：四隻各住在一個分頁後面，探出頭來 ===== */
+/* .crew：分頁列正上方的一條（JS 對齊分頁列），超出下緣的部分裁掉＝躲在分頁列後面 */
+.crew{position:fixed;height:62px;z-index:31;overflow:hidden;pointer-events:none}
+.crew.raised{z-index:45}
+.cmb{position:absolute;bottom:0;width:46px;height:56px;padding:0;background:none;touch-action:none}
+.cm{position:relative;display:block;width:46px;height:50px;pointer-events:none}
+.cmb .cm{position:absolute;left:0;bottom:0;transform:translateY(58px);transition:transform .5s cubic-bezier(.3,1.35,.5,1)}
+.cmb .cm.up{transform:translateY(16px)}   /* 探出頭：露出上面 2/3 */
+.cmb:has(.cm.up){pointer-events:auto}
 .cm svg{width:100%;height:100%;overflow:visible;transform-origin:50% 100%;transform:rotate(var(--lean,0deg));transition:transform .24s cubic-bezier(.3,.7,.4,1)}
 .crew.scrolling .cm svg{transition-duration:.1s}.cm .c-pupils{transform:translateY(var(--look,0px));transition:transform .2s}
 .cm .c-body,.cm .c-eyes,.cm .c-arm,.cm .c-leg{transform-box:fill-box}
-.cm .c-body{transform-origin:50% 100%;animation:crewBreathe 3.4s ease-in-out infinite}.cm-zen .c-body{animation-delay:-1.1s}.cm-so .c-body{animation-delay:-2.3s}
+/* 閒置：整隻輕輕晃（外層 span，iPhone 也一定會動）、呼吸、眨眼、手上的工作 */
+.cm-i{display:block;width:100%;height:100%;transform-origin:50% 100%;animation:crewIdle 2.6s ease-in-out infinite}
+.cm-ki .cm-i{animation-duration:2.9s;animation-delay:-.9s}.cm-chi .cm-i{animation-duration:2.7s;animation-delay:-1.3s}.cm-so .cm-i{animation-duration:2.4s;animation-delay:-1.7s}
+@keyframes crewIdle{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-2deg)}50%{transform:translateY(0) scale(1.03,.97)}75%{transform:translateY(-2px) rotate(2deg)}}
+.cm .c-body{transform-origin:50% 100%;animation:crewBreathe 3.4s ease-in-out infinite}
 @keyframes crewBreathe{50%{transform:scale(1.05,.95)}}
-.cm .c-eyes{transform-origin:50% 50%;animation:crewBlink 5.2s infinite}.cm-zen .c-eyes{animation-delay:-1.7s}.cm-so .c-eyes{animation-delay:-3.9s}
+.cm .c-eyes{transform-origin:50% 50%;animation:crewBlink 5.2s infinite}.cm-ki .c-eyes{animation-delay:-1.7s}.cm-chi .c-eyes{animation-delay:-2.6s}.cm-so .c-eyes{animation-delay:-3.9s}
 @keyframes crewBlink{0%,94%,100%{transform:scaleY(1)}96.5%{transform:scaleY(.1)}}
-/* 一直在工作：小記寫字、小錢按計算機、小送東張西望 */
 .cm-ki .c-pen{transform-origin:0 100%;animation:crewWrite 1.8s ease-in-out infinite}
 @keyframes crewWrite{0%,40%,100%{transform:rotate(0)}50%{transform:rotate(-22deg)}60%{transform:rotate(10deg)}70%{transform:rotate(-18deg)}80%{transform:rotate(8deg)}}
 .cm-zen .c-tap{animation:crewTap 2.4s ease-in-out infinite}
 @keyframes crewTap{0%,45%,100%{transform:translate(0,0)}52%,66%,80%{transform:translate(8px,5px)}59%,73%{transform:translate(4px,2px)}}
+.cm-chi .c-chart{transform-origin:50% 100%;animation:crewShow 3.2s ease-in-out infinite}
+@keyframes crewShow{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-10deg) translateY(-2px)}85%{transform:rotate(6deg)}}
 .cm-so .c-pupils{animation:crewLook 7s ease-in-out infinite}
 @keyframes crewLook{0%,38%,88%,100%{transform:translateX(0)}44%,58%{transform:translateX(-2px)}64%,80%{transform:translateX(2px)}}
-/* 跑：同步中、拉繩子 */
+body.crew-typing .c-pen{animation-duration:.55s}body.crew-typing .c-tap{animation-duration:.7s}body.crew-typing .cm-i{animation-duration:1s}
+/* 跑：同步中 */
 .cm-so.run .c-leg{transform-origin:50% 0;animation:crewLeg .26s ease-in-out infinite alternate}.cm-so.run .c-leg2{animation-direction:alternate-reverse}
-@keyframes crewLeg{from{transform:rotate(-28deg)}to{transform:rotate(28deg)}}
-@keyframes crewBob{to{transform:translateY(-2px)}}
+.cm-so.run .cm-i{animation:crewBob .26s ease-in-out infinite alternate}
+@keyframes crewLeg{from{transform:rotate(-28deg)}to{transform:rotate(28deg)}}@keyframes crewBob{to{transform:translateY(-2px)}}
 /* 表情 */
 .cm .m-h,.cm .m-s,.cm .c-sweat{display:none}
 .cm.happy .m-n,.cm.sad .m-n{display:none}.cm.happy .m-h,.cm.sad .m-s,.cm.sad .c-sweat{display:inline}
 .cm.sad svg{transform:translateY(2px) scale(1,.95)}
-/* 幫忙的姿勢：拉（往後仰）、托（往上撐）、推（往前傾）、打開（手舉起來） */
-.cm.pull svg{transform:rotate(-13deg) translateX(-2px)}
-.cm.lift svg{transform:translateY(-9px) scale(.97,1.06)}.cm.lift .c-arm,.cm.open .c-arm{transform:translateY(-7px);transition:transform .2s}
+/* 幫忙的姿勢：拉（往後仰）、托（往上撐）、推（往前傾） */
+.cmb .cm.up.pull{transform:translateY(4px)}.cm.pull svg{transform:rotate(-13deg) translateX(-2px)}
+.cmb .cm.up.lift{transform:translateY(2px)}.cm.lift svg{transform:translateY(-6px) scale(.97,1.06)}.cm.lift .c-arm{transform:translateY(-7px);transition:transform .2s}
 .cm.shove svg{transform:rotate(11deg) translateX(3px)}
 .crew-rope{position:fixed;inset:0;width:100%;height:100%;z-index:46;pointer-events:none;overflow:visible}
-.crew-spark{position:absolute;left:50%;top:-4px;color:#ffd60a;font-size:16px;pointer-events:none;animation:crewSpark .8s ease-out forwards}
+.crew-spark{position:absolute;left:50%;top:0;color:#ffd60a;font-size:16px;pointer-events:none;animation:crewSpark .8s ease-out forwards}
 @keyframes crewSpark{from{transform:translate(-50%,0) scale(.4);opacity:0}30%{opacity:1}to{transform:translate(-50%,-24px) scale(1.2);opacity:0}}
-/* 一起工作：傳紙條、信封 */
-.crew-fly{position:absolute;left:0;top:0;width:12px;height:9px;border-radius:2px;pointer-events:none;opacity:0}
-.crew-fly.paper{opacity:1;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
-.crew-fly.env{opacity:1;background:#fff;border-top:3px solid #ff9f0a;box-shadow:0 1px 3px rgba(0,0,0,.35)}
-.crew.paused *{animation-play-state:paused!important}
-/* 說話泡泡 */
-.crew-bub{position:fixed;left:max(16px, 50% - 264px);bottom:calc(env(safe-area-inset-bottom) + 124px);z-index:42;max-width:min(300px, calc(100% - 32px));padding:10px 14px 11px;border-radius:18px;display:flex;flex-direction:column;gap:3px;font-size:15px;line-height:1.45;color:#fff;
+/* 從畫面四個邊探頭（.pk）、跳出去幫忙按／被抓起來的分身（.fly） */
+.pk{position:fixed;z-index:42;width:46px;height:50px;transform-origin:50% 50%}
+.pk .cm{pointer-events:auto}
+.fly{position:fixed;z-index:43;width:46px;height:50px;pointer-events:none;transform-origin:50% 100%}
+.fly .cm.held .cm-i{animation:crewDangle .5s ease-in-out infinite alternate}
+@keyframes crewDangle{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
+.crew-heart{position:absolute;left:50%;top:6px;color:#ff6b9a;font-size:14px;pointer-events:none;opacity:0;animation:crewHeart 1.1s ease-out forwards}
+@keyframes crewHeart{0%{transform:translate(-50%,0) scale(.4);opacity:0}25%{opacity:1}100%{transform:translate(calc(-50% + var(--hx,0px)),-30px) scale(1.1);opacity:0}}
+.crew-paused .cm *,.crew-paused .cm{animation-play-state:paused!important}
+/* 說話泡泡（JS 放在說話那一隻旁邊） */
+.crew-bub{position:fixed;z-index:44;max-width:min(300px, calc(100% - 24px));padding:10px 14px 11px;border-radius:18px;display:flex;flex-direction:column;gap:3px;font-size:15px;line-height:1.45;color:#fff;
   background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);box-shadow:var(--glass-hi),var(--glass-shadow)}
 .crew-bub::after{content:"";position:absolute;bottom:-6px;left:var(--tail,24px);width:12px;height:12px;transform:rotate(45deg);background:rgba(44,44,48,.9);border-right:var(--glass-border);border-bottom:var(--glass-border)}
+.crew-bub.below::after{bottom:auto;top:-6px;border:0;border-left:var(--glass-border);border-top:var(--glass-border)}
 .crew-bub b{font-size:12px;font-weight:600;color:var(--sub)}.crew-bub .pb.sm{align-self:flex-start;margin-top:6px}
 .crew-bub.in{animation:bubIn .3s cubic-bezier(.3,.7,.4,1)}@keyframes bubIn{from{opacity:0;transform:translateY(8px) scale(.96)}}
-body.crew-on #app{padding-bottom:calc(env(safe-area-inset-bottom) + 132px)}body.crew-on .toast{bottom:calc(env(safe-area-inset-bottom) + 200px)}
-@media (prefers-reduced-motion: reduce){.crew *,.crew-bub{animation:none!important}.cm svg{transition:none}}
-/* 閒置：整隻輕輕上下晃（加在外層 span，iPhone Safari 也一定會動），三隻錯開 */
-.cm-i{display:block;width:100%;height:100%;transform-origin:50% 100%;animation:crewIdle 2.6s ease-in-out infinite}
-.cm-zen .cm-i{animation-duration:2.9s;animation-delay:-.9s}.cm-so .cm-i{animation-duration:2.4s;animation-delay:-1.7s}
-@keyframes crewIdle{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-2deg)}50%{transform:translateY(0) scale(1.03,.97)}75%{transform:translateY(-2px) rotate(2deg)}}
-.cm-so.run .cm-i{animation:crewBob .26s ease-in-out infinite alternate}
-/* 打字時：寫字、按計算機、晃動都變快 */
-.crew.typing .c-pen{animation-duration:.55s}.crew.typing .c-tap{animation-duration:.7s}.crew.typing .cm-i{animation-duration:1s}
-body:has(.crew.onpage) .crew-bub{bottom:calc(env(safe-area-inset-bottom) + 66px)}
-/* 抓起來、摸頭 */
-.cm{touch-action:none}.cm.held{z-index:2;transition:none}.cm.held .cm-i{animation:crewDangle .5s ease-in-out infinite alternate}
-@keyframes crewDangle{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
-.crew-heart{position:absolute;left:50%;top:0;color:#ff6b9a;font-size:14px;pointer-events:none;opacity:0;animation:crewHeart 1.1s ease-out forwards}
-@keyframes crewHeart{0%{transform:translate(-50%,0) scale(.4);opacity:0}25%{opacity:1}100%{transform:translate(calc(-50% + var(--hx,0px)),-34px) scale(1.1);opacity:0}}
+body.crew-on #app{padding-bottom:calc(env(safe-area-inset-bottom) + 120px)}body.crew-on .toast{bottom:calc(env(safe-area-inset-bottom) + 200px)}
+@media (prefers-reduced-motion: reduce){.cm,.cm *,.crew-bub,.pk{animation:none!important}.cm svg,.cmb .cm{transition:none}}
