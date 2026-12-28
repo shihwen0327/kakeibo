@@ -1,7 +1,7 @@
 /* Wen 記帳 — 小幫手：三隻原創小角色，坐在分頁列左上方一起工作
- *  小記（藍，拿筆記本）：收支紀錄 → 寫好的紙條傳給小錢
- *  小錢（綠，拿計算機）：薪資、稅金 → 算好的信封交給小送
- *  小送（橘，背信封）：同步到 Google 試算表、備份
+ *  小お（藍，拿筆記本）：收支紀錄 → 寫好的紙條傳給小か
+ *  小か（綠，拿計算機）：薪資、稅金 → 算好的信封交給小ね
+ *  小ね（橘，背信封）：同步到 Google 試算表、備份
  * 互動：對操作有反應（看 toast、待送清單）、說話泡泡（提醒、數字）、點角色會有反應
  * 設定：資料頁「小幫手」可以關掉（存在這台裝置）；減少動態效果時不跳、不做閒置動畫 */
 'use strict';
@@ -41,7 +41,7 @@ const ART = {
     <path d="M14 30 L44 54" stroke="#7a4a00" stroke-width="2" opacity=".6"/>
     <g class="c-arm c-env"><rect x="33" y="46" width="15" height="11" rx="1.5" fill="#fff"/><path d="M33.5 46.5 L40.5 52 L47.5 46.5" fill="none" stroke="#c9c9ce" stroke-width="1.2"/></g>${sweat}</g></svg>`
 };
-const CREW = [{k: 'ki', name: '小記', role: '收支紀錄'}, {k: 'zen', name: '小錢', role: '薪資、稅金'}, {k: 'so', name: '小送', role: '同步'}];
+const CREW = [{k: 'ki', name: '小お', role: '收支紀錄'}, {k: 'zen', name: '小か', role: '薪資、稅金'}, {k: 'so', name: '小ね', role: '同步'}];
 
 /* ---- 台詞：照 App 裡的數字講 ---- */
 const monthRecs = () => { const k = W.monthKey(W.today()), [a, b] = W.monthRange(k); return S.recs.filter(r => r.cur === 'JPY' && r.d >= a && r.d <= b); };
@@ -49,7 +49,7 @@ const LINES = {
   ki: () => { const L = monthRecs(), e = L.filter(r => !r.t), by = {}; e.forEach(r => { const g = r.p || r.c; by[g] = (by[g] || 0) + r.a; });
     const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0], latest = S.recs[0];
     return [e.length ? `這個月記了 ${e.length} 筆支出，一共 ${yen(e.reduce((s, r) => s + r.a, 0))}` : '這個月還沒有支出紀錄，匯入 CSV 我就開始寫！',
-      top && `這個月花最多的是「${top[0]}」${yen(top[1])}`, latest && `收支紀錄最新是 ${W.ymd(latest.d)}，我都記下來了`, '紙條寫好就交給小錢算 ✎'].filter(Boolean); },
+      top && `這個月花最多的是「${top[0]}」${yen(top[1])}`, latest && `收支紀錄最新是 ${W.ymd(latest.d)}，我都記下來了`, '紙條寫好就交給小か算 ✎'].filter(Boolean); },
   zen: () => { const y = new Date().getFullYear(), L = W.slips().filter(p => +p.payDate.slice(0, 4) === y), out = [];
     if (L.length) out.push(`${y} 年總支給 ${yen(L.reduce((s, p) => s + +p.gross, 0))}，實領 ${yen(L.reduce((s, p) => s + +p.net, 0))}`);
     try { const t = W.taxYear(y); if (t.inc) out.push(t.diff >= 0 ? `所得税試算：年底大概可以退 ${yen(t.diff)}` : `所得税試算：可能要補 ${yen(-t.diff)}`); } catch (e) {}
@@ -71,7 +71,12 @@ function build() {
   bubble = document.createElement('div'); bubble.className = 'crew-bub'; bubble.setAttribute('role', 'status'); bubble.hidden = true;
   document.body.append(root, bubble);
   root.addEventListener('click', e => { const b = e.target.closest('[data-crew]'); if (!b) return; const k = b.dataset.crew;
-    hop(k); const L = LINES[k](); say(k, L[turn[k]++ % L.length]); });
+    if (b._noClick) { b._noClick = false; return; }
+    hop(k); const L = LINES[k](); say(k, L[turn[k]++ % L.length]);
+    const bi = CREW.findIndex(c => c.k === k); CREW.forEach((c, i) => { if (c.k === k || red()) return; const o = el(c.k), d = Math.sign(bi - i);
+      o.querySelector('.c-pupils').animate([{transform: 'translateX(0)'}, {offset: .15, transform: `translateX(${d * 2.6}px)`}, {offset: .85, transform: `translateX(${d * 2.6}px)`}, {transform: 'translateX(0)'}], {duration: 1500});
+      o.querySelector('.cm-i').animate([{transform: 'rotate(0)'}, {transform: `rotate(${d * 8}deg)`}, {transform: `rotate(${-d * 4}deg)`}, {transform: `rotate(${d * 6}deg)`}, {transform: 'rotate(0)'}], {duration: 800, delay: 150}); }); });
+  root.addEventListener('pointerdown', e => { const b = e.target.closest('[data-crew]'); if (b && !red()) grab(b, e); });
   bubble.addEventListener('click', e => { const a = e.target.closest('[data-bact]'); hideBubble(); if (a && bubble._act) bubble._act(); });
 }
 const mood = (k, m, ms = 1600) => { const b = el(k); if (!b) return; b.classList.remove('happy', 'sad'); if (m) b.classList.add(m); clearTimeout(b._mt); if (m && ms) b._mt = setTimeout(() => b.classList.remove(m), ms); };
@@ -89,7 +94,7 @@ function say(k, text, act) {
   bubT = setTimeout(hideBubble, act ? 9000 : 4800);
 }
 function hideBubble() { clearTimeout(bubT); if (bubble) { bubble.hidden = true; bubble._act = null; } }
-// 一起工作：小記把紙條丟給小錢、小錢把信封交給小送（每 25〜45 秒一次；在背景、減少動態、有開著的頁面時不做）
+// 一起工作：小お把紙條丟給小か、小か把信封交給小ね（每 25〜45 秒一次；在背景、減少動態、有開著的頁面時不做）
 function pass(from, to, kind) { const f = root.querySelector('.crew-fly'), a = el(from).getBoundingClientRect(), b = el(to).getBoundingClientRect(), r = root.getBoundingClientRect();
   f.className = 'crew-fly ' + kind; const x0 = a.left - r.left + a.width * .62, x1 = b.left - r.left + b.width * .4, y = a.height * .45;
   return f.animate([{transform: `translate(${x0}px,${y}px) rotate(0)`, opacity: 1}, {offset: .5, transform: `translate(${(x0 + x1) / 2}px,${y - 26}px) rotate(180deg)`, opacity: 1}, {transform: `translate(${x1}px,${y}px) rotate(360deg)`, opacity: 1}],
@@ -122,7 +127,7 @@ function sync() { if (!root) return; root.hidden = !(enabled() && !W.$('#tabs').
 // 打開時：第一次自我介紹；之後有提醒就由負責的角色說一次（一天一次），可以直接點泡泡裡的按鈕去處理
 function greet() {
   if (!root || root.hidden) return; const today = W.today();
-  if (!ls.get(HI)) { ls.set(HI, '1'); CREW.forEach((c, i) => hop(c.k, i * 140)); return say('ki', '嗨！我們是小記、小錢、小送，會在這裡陪你記帳。點我們會說話喔'); }
+  if (!ls.get(HI)) { ls.set(HI, '1'); CREW.forEach((c, i) => hop(c.k, i * 140)); return say('ki', '嗨！我們是小お、小か、小ね，會在這裡陪你記帳。點我們會說話喔'); }
   if (ls.get(RMD) === today) return; let L = []; try { L = W.reminders(); } catch (e) {}
   const x = L[0]; if (!x) return; ls.set(RMD, today);
   const k = x.k === 'csv' ? 'ki' : 'zen'; hop(k);
@@ -144,8 +149,8 @@ function onSync() { const be = W.Store.be; if (!be || !be.pending) return; const
   syncing = s; if (s) run(true); else if (!running || !s) run(false);
   if (f && n) { clearTimeout(sadT); mood('so', 'sad', 0); } else if (el('so') && el('so').classList.contains('sad') && !n) mood('so', null); }
 
-/* ---- 幫忙開頁面：明細頁從右邊滑入＝小送拉繩子把它「拉開」；modal 升起＝三隻舉手「托上去」；
- *      modal 關閉＝小記拉繩子把它「拉下」；明細頁返回＝三隻往前推；月份、類別展開＝負責的角色「打開」 ---- */
+/* ---- 幫忙開頁面：明細頁從右邊滑入＝小ね拉繩子把它「拉開」；modal 升起＝三隻舉手「托上去」；
+ *      modal 關閉＝小お拉繩子把它「拉下」；明細頁返回＝三隻往前推；月份、類別展開＝負責的角色「打開」 ---- */
 const msv = n => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || .4) * 1000;
 let ropeSvg = null, helpN = 0;
 const pose = (cls, on) => CREW.forEach(c => el(c.k) && el(c.k).classList.toggle(cls, on));
@@ -167,7 +172,8 @@ function help(type, phase, pg) {
   pose(P, true); if (P === 'pull') { if (type === 'push') { run(true); rope('so', pg, 'left', D); } else rope('ki', pg, 'top', D); }
   setTimeout(() => { if (n !== helpN) return; pose(P, false); if (P === 'pull' && !syncing) run(false);
     CREW.forEach((c, i) => hop(c.k, i * 90));
-    root.classList.remove('raised'); onPage(); }, D);
+    root.classList.remove('raised'); onPage();
+    if (performance.now() - talkAt > 2500) { talkAt = performance.now(); say(P === 'lift' ? 'zen' : P === 'pull' && phase === 'close' ? 'ki' : 'so', pick(HELPS[phase === 'open' ? (P === 'lift' ? 'lift' : 'open') : 'down'])); } }, D);
 }
 function opened(k) { if (!root || root.hidden) return; hop(k); const b = el(k); if (!b || red()) return; b.classList.add('open'); setTimeout(() => b.classList.remove('open'), 700);
   const sp = document.createElement('span'); sp.className = 'crew-spark'; sp.textContent = '✦'; b.append(sp); setTimeout(() => sp.remove(), 800); }
@@ -205,6 +211,70 @@ let typT = 0;
 function onType() { if (!root || root.hidden || red()) return; root.classList.add('typing'); clearTimeout(typT); typT = setTimeout(() => root.classList.remove('typing'), 900);
   const k = CREW[Math.random() * 3 | 0].k, b = el(k); if (b && Math.random() < .35) b.querySelector('.cm-i').animate([{transform: 'translateY(0)'}, {transform: 'translateY(-4px)'}, {transform: 'translateY(0)'}], {duration: 240}); }
 
+/* ---- 更強的互動 ----
+ * 幫你按：點按鈕、列表時，負責這一頁的角色跳到點的位置「幫你按下去」再跳回來
+ * 會講話：切頁、換月份、開明細時，負責的角色講你正在看的數字（4 秒內不重複講）
+ * 可以抓：按住拖曳，角色跟著手指晃；放開掉回座位彈一下。長按＝摸摸頭冒愛心。點一隻，另外兩隻轉頭看牠 */
+const owner = () => ({pay: 'zen', rec: 'ki', sum: 'ki', data: 'so'})[W.U.tab] || 'zen';
+const crewScale = () => { const r = root.getBoundingClientRect(); return r.width / (root.offsetWidth || r.width) || 1; };
+let jumping = 0;
+function jumpTo(x, y, k = owner()) {
+  if (!live() || performance.now() - jumping < 1150) return; const b = el(k); if (!b || b.classList.contains('held')) return; jumping = performance.now();
+  const r = b.getBoundingClientRect(), sc = crewScale(), dx = (x - (r.left + r.width / 2)) / sc, dy = (y - r.bottom + 8) / sc;
+  if (Math.hypot(dx, dy) < 40) return;
+  const lift = Math.min(-50, dy - 50);
+  b.animate([{transform: 'translate(0,0) scale(1,1)'}, {offset: .1, transform: 'translate(0,0) scale(1.1,.86)'}, {offset: .3, transform: `translate(${dx * .5}px,${lift}px) scale(.92,1.08) rotate(${Math.sign(dx) * 12}deg)`},
+    {offset: .45, transform: `translate(${dx}px,${dy}px) scale(1.18,.8)`}, {offset: .55, transform: `translate(${dx}px,${dy}px) scale(.96,1.05)`}, {offset: .62, transform: `translate(${dx}px,${dy}px) scale(1.06,.92)`},
+    {offset: .8, transform: `translate(${dx * .5}px,${Math.min(-40, dy * .5 - 40)}px) scale(.95,1.05) rotate(${-Math.sign(dx) * 10}deg)`}, {offset: .93, transform: 'translate(0,0) scale(1.08,.9)'}, {transform: 'translate(0,0) scale(1,1)'}],
+    {duration: 1150, easing: 'linear'});
+  mood(k, 'happy', 1200);
+  CREW.forEach(c => { if (c.k === k) return; const o = el(c.k); if (o) o.querySelector('.c-pupils').animate([{transform: 'translate(0,0)'}, {offset: .2, transform: `translate(${Math.sign(dx) * 2.4}px,-2px)`}, {offset: .8, transform: `translate(${Math.sign(dx) * 2.4}px,-2px)`}, {transform: 'translate(0,0)'}], {duration: 1150}); });
+}
+const ACTIONABLE = 'button, a, select, input, textarea, label, [data-r], [data-ps], [data-om], [data-tgl], [data-cell], [role="button"], .li, .row';
+let talkAt = 0;
+function comment(force) {
+  if (!root || root.hidden || (!force && performance.now() - talkAt < 4000) || (bubble && !bubble.hidden && bubble._act)) return; talkAt = performance.now();
+  let k = owner(), t = '';
+  try {
+    const R = W.R, U = W.U;
+    if (U.tab === 'pay') { const L = W.slips().filter(p => p.payDate.startsWith(U.year));
+      if (U.sub === 'tx') { const x = W.taxYear(+U.year); t = x.inc ? (x.diff >= 0 ? `${U.year} 年預估可以退 ${yen(x.diff)}，申報用的數字在下面` : `${U.year} 年可能要補 ${yen(-x.diff)}`) : `${U.year} 年還沒有薪資資料`; }
+      else if (U.sub === 'ls') t = `${U.lyear || U.year} 年有 ${W.slips().filter(p => (p.workMonth || p.payDate).startsWith(U.lyear || U.year)).length} 份薪資單，點項目名稱看走勢`;
+      else t = L.length ? `${U.year} 年實領 ${yen(L.reduce((s, p) => s + +p.net, 0))}，共 ${L.length} 份` : `${U.year} 年還沒有薪資單`; }
+    else if (U.tab === 'rec') { const [a, b] = W.monthRange(R.mk || W.monthKey(W.today())), L = S.recs.filter(r => r.cur === R.cur && r.d >= a && r.d <= b), e = L.filter(r => !r.t).reduce((s, r) => s + r.a, 0), i = L.filter(r => r.t).reduce((s, r) => s + r.a, 0);
+      t = L.length ? `${+(R.mk || W.today()).slice(4, 6)} 月${R.kind === 1 ? `收入 ${W.amt(i, R.cur)}` : `支出 ${W.amt(e, R.cur)}`}，${L.length} 筆` : `${+(R.mk || W.today()).slice(4, 6)} 月還沒有紀錄`; }
+    else if (U.tab === 'sum') { const L = S.recs.filter(r => r.cur === R.scur && r.t === R.skind && W.monthKey(r.d).startsWith(R.sy)); t = `${R.sy} 年${R.skind ? '收入' : '支出'}合計 ${W.amt(L.reduce((s, r) => s + r.a, 0), R.scur)}`; }
+    else { k = 'so'; t = LINES.so()[0]; }
+  } catch (e) { return; }
+  hop(k); say(k, t);
+}
+const HELPS = {open: ['嘿咻！拉開了', '幫你打開囉', '一、二、拉——'], lift: ['托住了！', '我們撐著，慢慢填', '嘿——上去！'], down: ['收起來囉', '拉下來了', '好，關好了']};
+const pick = a => a[Math.random() * a.length | 0];
+// 抓：拖曳、長按
+function grab(b, e) {
+  const k = b.dataset.crew, x0 = e.clientX, y0 = e.clientY, sc = crewScale(); let moved = false, held = false, lx = x0, vx = 0;
+  const lp = setTimeout(() => { if (moved) return; held = true; b._noClick = true; pet(k); }, 550);
+  const mv = ev => { const dx = ev.clientX - x0, dy = ev.clientY - y0; if (!moved && Math.hypot(dx, dy) < 7) return;
+    if (!moved) { moved = true; clearTimeout(lp); b._noClick = true; b.getAnimations().forEach(a => a.cancel()); b.classList.add('held'); mood(k, 'happy', 0); hideBubble();
+      CREW.forEach(c => c.k !== k && mood(c.k, 'sad', 0)); }
+    vx = ev.clientX - lx; lx = ev.clientX; const tilt = Math.max(-25, Math.min(25, vx * 2.5));
+    b.style.transform = `translate(${dx / sc}px,${dy / sc}px) rotate(${tilt}deg)`;
+    CREW.forEach(c => { if (c.k === k) return; const o = el(c.k), r = o.getBoundingClientRect(), ax = ev.clientX - (r.left + r.width / 2), ay = ev.clientY - (r.top + r.height / 2), d = Math.hypot(ax, ay) || 1;
+      o.querySelector('.c-pupils').style.transform = `translate(${ax / d * 2.6}px,${ay / d * 2.2}px)`; }); };
+  const up = () => { clearTimeout(lp); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    if (!moved) return; const m = /translate\(([-\d.]+)px,([-\d.]+)px\)/.exec(b.style.transform) || [0, 0, 0], tx = +m[1], ty = +m[2];
+    b.style.transform = ''; b.classList.remove('held'); CREW.forEach(c => { mood(c.k, null); const o = el(c.k); if (o) o.querySelector('.c-pupils').style.transform = ''; });
+    b.animate([{transform: `translate(${tx}px,${ty}px)`}, {offset: .55, transform: 'translate(0,0) scale(1.2,.78)'}, {offset: .72, transform: 'translate(0,-12px) scale(.94,1.06)'}, {offset: .86, transform: 'translate(0,0) scale(1.08,.92)'}, {transform: 'translate(0,0)'}],
+      {duration: red() ? 1 : 700, easing: 'cubic-bezier(.5,0,.6,1)'});
+    CREW.forEach((c, i) => c.k !== k && hop(c.k, 380 + i * 80));
+    setTimeout(() => say(k, pick(['呼～嚇我一跳', '再玩一次！', '頭好暈……', '放我下來啦'])), 450); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
+function pet(k) { const b = el(k); if (!b) return; mood(k, 'happy', 1800); hop(k);
+  if (!red()) for (let i = 0; i < 4; i++) { const h = document.createElement('span'); h.className = 'crew-heart'; h.textContent = '♥'; h.style.setProperty('--hx', (i - 1.5) * 9 + 'px'); h.style.animationDelay = i * 110 + 'ms'; b.append(h); setTimeout(() => h.remove(), 1300); }
+  say(k, pick(['好舒服～', '嘿嘿，再摸一下', '最喜歡你了']));
+}
+
 W.crew = {say, hop, look, mood, show: on => { ls.set(KEY, on ? '1' : '0'); sync(); if (on) { hop('ki'); hop('zen', 120); hop('so', 240); } }, enabled, greet};
 function init() {
   build(); sync();
@@ -214,10 +284,11 @@ function init() {
   const pg0 = W.page; W.page = (type, build) => { const p = pg0(type, build); try { help(type, 'open', p.el); } catch (e) {}
     const c0 = p.close; p.close = () => { if (!p.closing) try { help(type, 'close', p.el); } catch (e) {} c0(); }; return p; };
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-om], [data-tgl], [data-sall]'); if (t) opened(t.closest('[data-tgl], [data-sall]') ? 'ki' : 'zen'); });
-  document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.crew, .crew-bub')) return; onTap(e.clientX, e.clientY); }, {passive: true, capture: true});
+  document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.crew, .crew-bub')) return; onTap(e.clientX, e.clientY);
+    const t = e.target.closest && e.target.closest(ACTIONABLE); if (t && !t.closest('.page.modal input, .page.modal textarea, .page.modal select')) { const tb = t.closest('#tabs [data-tab]'); jumpTo(e.clientX, e.clientY, tb ? ({pay: 'zen', rec: 'ki', sum: 'ki', data: 'so'})[tb.dataset.tab] : owner()); } }, {passive: true, capture: true});
   addEventListener('scroll', onScroll, {passive: true});
   document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input, textarea')) onType(); }, true);
-  const tr0 = W.transition; W.transition = (update, dir, opts) => { const d = {left: -1, segL: -1, pushL: -1, right: 1, segR: 1, pushR: 1}[dir]; const r = tr0(update, dir, opts); if (d) try { swing(d); } catch (e) {} return r; };
+  const tr0 = W.transition; W.transition = (update, dir, opts) => { const d = {left: -1, segL: -1, pushL: -1, right: 1, segR: 1, pushR: 1}[dir]; const r = tr0(update, dir, opts); if (d) try { swing(d); setTimeout(() => comment(), 520); } catch (e) {} return r; };
   const st0 = W.setTab; W.setTab = t => { const TABS = ['pay', 'rec', 'sum', 'data'], d = Math.sign(TABS.indexOf(t) - TABS.indexOf(W.U.tab)); st0(t); if (d) look(d); };
   document.addEventListener('visibilitychange', () => root.classList.toggle('paused', document.hidden));
   workT = setTimeout(work, 4500); setTimeout(fidget, 2500);
