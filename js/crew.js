@@ -107,7 +107,7 @@ function setUp(k, on) { const m = cmOf(k); if (!m) return; m.classList.toggle('u
 function setActive(k) {
   if (!root) return; if (k === active) return; const prev = active; active = k;
   CREW.forEach(c => { if (c.k !== k && !cmOf(c.k)._peekT) setUp(c.k, false); });
-  setUp(k, true); if (prev && !red()) { mood(k, 'happy', 1200); wave(k); }
+  setUp(k, true);   // 切分頁：前一隻慢慢縮回去、這一隻慢慢升上來，不跳不揮手
 }
 const peekDock = (k, ms = 1600) => { const m = cmOf(k); if (!m || root.hidden) return; if (k === active) return; clearTimeout(m._peekT); setUp(k, true);
   m._peekT = setTimeout(() => { m._peekT = 0; if (k !== active) setUp(k, false); }, ms); };
@@ -128,15 +128,22 @@ function say(k, text, a, anchor) {
   if (!root || root.hidden || !text) return; clearTimeout(bubT);
   bubble.innerHTML = `<b>${esc(nameOf(k))}</b><span>${esc(text)}</span>${a ? `<button class="pb sm" data-bact>${esc(a.label)}</button>` : ''}`;
   bubble._act = a && a.f; bubble.hidden = false; bubble.classList.remove('in', 'below');
-  const place = () => { const m = anchor || (k === active || cmOf(k).classList.contains('up') ? cmOf(k) : el(k)); if (!m || bubble.hidden) return;
-    const r = m.getBoundingClientRect(), w = bubble.offsetWidth, h = bubble.offsetHeight, cx = r.left + r.width / 2, vw = document.documentElement.clientWidth;
-    const left = Math.max(12, Math.min(vw - w - 12, cx - w / 2)), below = r.top < innerHeight * .45;
-    bubble.style.left = left + 'px'; bubble.style.top = (below ? r.bottom + 12 : Math.max(8, r.top - h - 12)) + 'px';
-    bubble.classList.toggle('below', below); bubble.style.setProperty('--tail', Math.max(14, Math.min(w - 26, cx - left - 6)) + 'px'); };
-  place(); setTimeout(place, 300); void bubble.offsetWidth; bubble.classList.add('in');
+  // 跟著說話的那一隻走：每一幀對準牠（探頭、縮回、跳出去都跟著）；牠躲回去或探頭結束就收起泡泡
+  const who = () => anchor && anchor.isConnected ? anchor : (document.querySelector(`.fly [data-who="${k}"]`) || cmOf(k));
+  bubble._k = k; bubble._gone = 0; bubble._side = null; void bubble.offsetWidth; bubble.classList.add('in');
+  const id = bubble._id = (bubble._id || 0) + 1;
+  const follow = () => { if (bubble.hidden || bubble._id !== id) return; const m = who();
+    const hidden = !m || !m.isConnected || (m !== anchor && m.closest('.cmb') && !m.classList.contains('up'));   // 說話的那隻躲回去了
+    if (hidden) { if (++bubble._gone > 20) return hideBubble(); } else bubble._gone = 0;
+    if (m && m.isConnected) { const r = m.getBoundingClientRect(), w = bubble.offsetWidth, h = bubble.offsetHeight, cx = r.left + r.width / 2, vw = document.documentElement.clientWidth;
+      const below = bubble._side ?? (bubble._side = r.top < innerHeight * .45), left = Math.max(12, Math.min(vw - w - 12, cx - w / 2));
+      bubble.style.left = left + 'px'; bubble.style.top = (below ? Math.min(innerHeight - h - 8, r.bottom + 12) : Math.max(8, r.top - h - 12)) + 'px';
+      bubble.classList.toggle('below', below); bubble.style.setProperty('--tail', Math.max(14, Math.min(w - 26, cx - left - 6)) + 'px'); }
+    requestAnimationFrame(follow); };
+  follow();
   bubT = setTimeout(hideBubble, a ? 9000 : 4800);
 }
-function hideBubble() { clearTimeout(bubT); if (bubble) { bubble.hidden = true; bubble._act = null; } }
+function hideBubble() { clearTimeout(bubT); if (bubble) { bubble.hidden = true; bubble._act = null; bubble._id = (bubble._id || 0) + 1; } }
 function talkTo(k) {
   hop(k); const L = LINES[k](); turn[k] = turn[k] || 0; say(k, L[turn[k]++ % L.length]);
   // 旁邊的兩隻也探頭出來看牠
@@ -331,13 +338,13 @@ function init() {
   const pg0 = W.page; W.page = (type, build) => { const p = pg0(type, build); try { help(type, 'open', p.el); } catch (e) {}
     const c0 = p.close; p.close = () => { if (!p.closing) try { help(type, 'close', p.el); } catch (e) {} c0(); }; return p; };
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-om], [data-tgl], [data-sall]')) opened(); });
-  document.addEventListener('pointerdown', e => { if (!e.target.closest || e.target.closest('.crew, .crew-bub, .pk, .fly')) return; onTap(e.clientX, e.clientY);
+  document.addEventListener('pointerdown', e => { if (!e.target.closest || e.target.closest('.crew, .crew-bub, .pk, .fly, #tabs')) return; onTap(e.clientX, e.clientY);
     const t = e.target.closest(ACTIONABLE); if (!t || t.closest('.page.modal .fr, .page.modal .kv')) return;
     const tb = t.closest('#tabs [data-tab]'); if (tb) return;   // 點分頁：那一隻自己會探出頭
     jumpTo(e.clientX, e.clientY); }, {passive: true, capture: true});
   addEventListener('scroll', onScroll, {passive: true});
   document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input, textarea')) onType(); }, true);
-  const tr0 = W.transition; W.transition = (update, dir, opts) => { const d = {left: -1, segL: -1, pushL: -1, right: 1, segR: 1, pushR: 1}[dir]; const r = tr0(update, dir, opts); if (d) try { swing(d); setTimeout(comment, 520); } catch (e) {} return r; };
+  const tr0 = W.transition; W.transition = (update, dir, opts) => { const d = {left: -1, segL: -1, right: 1, segR: 1}[dir]; /* 底部分頁（pushL/R）不擺、不講話 */ const r = tr0(update, dir, opts); if (d) try { swing(d); setTimeout(comment, 520); } catch (e) {} return r; };
   document.addEventListener('visibilitychange', () => document.body.classList.toggle('crew-paused', document.hidden));
   setTimeout(peekLoop, 3000); setTimeout(fidget, 2500);
 }

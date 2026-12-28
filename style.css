@@ -620,7 +620,7 @@ tr.gone td{color:var(--sub)}.cmpn{padding:0 16px 6px}
 .crew.raised{z-index:45}
 .cmb{position:absolute;bottom:0;width:46px;height:56px;padding:0;background:none;touch-action:none}
 .cm{position:relative;display:block;width:46px;height:50px;pointer-events:none}
-.cmb .cm{position:absolute;left:0;bottom:0;transform:translateY(58px);transition:transform .5s cubic-bezier(.3,1.35,.5,1)}
+.cmb .cm{position:absolute;left:0;bottom:0;transform:translateY(58px);transition:transform .55s cubic-bezier(.4,0,.2,1)}   /* 升降：緩入緩出，不彈跳 */
 .cmb .cm.up{transform:translateY(16px)}   /* 探出頭：露出上面 2/3 */
 .cmb:has(.cm.up){pointer-events:auto}
 .cm svg{width:100%;height:100%;overflow:visible;transform-origin:50% 100%;transform:rotate(var(--lean,0deg));transition:transform .24s cubic-bezier(.3,.7,.4,1)}
