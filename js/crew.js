@@ -20,13 +20,20 @@ const mouths = (y = 44, c = '#1b1b1f') => `<path class="m-n" d="M26 ${y} Q30 ${y
   <path class="m-h" d="M25 ${y - 1} Q30 ${y + 7} 35 ${y - 1} Z" fill="${c}"/><path class="m-s" d="M26 ${y + 2} Q30 ${y - 1} 34 ${y + 2}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/>`;
 const cheeks = (y = 40) => `<ellipse cx="17" cy="${y}" rx="3" ry="2" fill="#ff7aa2" opacity=".55"/><ellipse cx="43" cy="${y}" rx="3" ry="2" fill="#ff7aa2" opacity=".55"/>`;
 const sweat = `<path class="c-sweat" d="M47 20 Q49 25 47 27 Q45 25 47 20 Z" fill="#7cc4ff"/>`;
+// 養成：閉眼（打瞌睡）、配件（Lv2 星星徽章、Lv3 蝴蝶結髮夾、Lv4 小皇冠；Lv5 光環用 CSS）
+const HEAD = {ki: 13, zen: 14, chi: 14, so: 9}, EYE = {ki: 32, zen: 32, chi: 32, so: 33};
+const extras = k => { const y = EYE[k], h = HEAD[k];
+  return `<g class="c-sleep"><path d="M18.5 ${y} Q23 ${y + 3} 27.5 ${y}" fill="none" stroke="#1b1b1f" stroke-width="1.8" stroke-linecap="round"/><path d="M32.5 ${y} Q37 ${y + 3} 41.5 ${y}" fill="none" stroke="#1b1b1f" stroke-width="1.8" stroke-linecap="round"/></g>
+  <g class="acc acc2"><path d="M19 47 l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#ffd60a" stroke="#c99a00" stroke-width=".6"/></g>
+  <g class="acc acc3"><path d="M13 ${h + 9} l-5 -4 1 7z M13 ${h + 9} l5 -4 -1 7z" fill="#ff6b9a" stroke="#d94a7a" stroke-width=".6"/><circle cx="13" cy="${h + 10.5}" r="1.6" fill="#ffd1e0"/></g>
+  <g class="acc acc4"><path d="M23 ${h + 1} L24.5 ${h - 6} L28 ${h - 1.5} L30 ${h - 8} L32 ${h - 1.5} L35.5 ${h - 6} L37 ${h + 1} Z" fill="#ffd60a" stroke="#c99a00" stroke-width=".7"/><circle cx="30" cy="${h - 8}" r="1.2" fill="#ff453a"/></g>`; };
 const ART = {
   ki: `<svg viewBox="0 0 60 64" aria-hidden="true"><ellipse cx="30" cy="62" rx="14" ry="2.2" fill="rgba(0,0,0,.35)"/><g class="c-body">
     <path d="M27 14 Q29 6 33 9 Q31 11 31 15 Z" fill="#2f6fd6"/>
     <rect x="10" y="14" width="40" height="47" rx="20" fill="#3d8bfd"/><ellipse cx="30" cy="48" rx="13" ry="11" fill="#bcd8ff"/>
     ${eyes(32)}${cheeks(40)}<path d="M27.5 38.5 L32.5 38.5 L30 42 Z" fill="#ffb02e"/>${mouths(45)}
     <g class="c-arm c-arm-r"><rect x="31" y="47" width="15" height="12" rx="2" fill="#fff"/><path d="M34 51h9M34 54h9M34 57h6" stroke="#9db8e6" stroke-width="1"/></g>
-    <g class="c-arm c-pen"><path d="M14 50 L22 44" stroke="#ffd60a" stroke-width="3" stroke-linecap="round"/><path d="M22 44 L23.5 43" stroke="#333" stroke-width="2" stroke-linecap="round"/></g>${sweat}</g></svg>`,
+    <g class="c-arm c-pen"><path d="M14 50 L22 44" stroke="#ffd60a" stroke-width="3" stroke-linecap="round"/><path d="M22 44 L23.5 43" stroke="#333" stroke-width="2" stroke-linecap="round"/></g>${sweat}${extras('ki')}</g></svg>`,
   zen: `<svg viewBox="0 0 60 64" aria-hidden="true"><ellipse cx="30" cy="62" rx="14" ry="2.2" fill="rgba(0,0,0,.35)"/><g class="c-body">
     <ellipse cx="23" cy="60" rx="5" ry="2.6" fill="#2fb24a"/><ellipse cx="37" cy="60" rx="5" ry="2.6" fill="#2fb24a"/>
     <circle cx="30" cy="37" r="22" fill="#4cd964" stroke="#2fb24a" stroke-width="3"/><circle cx="30" cy="37" r="16.5" fill="none" stroke="#7ee68f" stroke-width="1.2" opacity=".8"/>
@@ -34,24 +41,75 @@ const ART = {
     ${eyes(32)}${cheeks(40)}${mouths(44, '#123d1a')}
     <g class="c-arm c-calc"><rect x="34" y="44" width="15" height="17" rx="2.5" fill="#2b2b30"/><rect x="36" y="46" width="11" height="4" rx="1" fill="#9be7a9"/>
       <g fill="#8e8e93"><rect x="36" y="52" width="3" height="2.4" rx=".6"/><rect x="40" y="52" width="3" height="2.4" rx=".6"/><rect x="44" y="52" width="3" height="2.4" rx=".6"/><rect x="36" y="56" width="3" height="2.4" rx=".6"/><rect x="40" y="56" width="3" height="2.4" rx=".6"/><rect x="44" y="56" width="3" height="2.4" rx=".6" fill="#ff9f0a"/></g></g>
-    <g class="c-arm c-tap"><ellipse cx="34" cy="50" rx="3.4" ry="2.8" fill="#4cd964" stroke="#2fb24a" stroke-width="1.5"/></g>${sweat}</g></svg>`,
+    <g class="c-arm c-tap"><ellipse cx="34" cy="50" rx="3.4" ry="2.8" fill="#4cd964" stroke="#2fb24a" stroke-width="1.5"/></g>${sweat}${extras('zen')}</g></svg>`,
   chi: `<svg viewBox="0 0 60 64" aria-hidden="true"><ellipse cx="30" cy="62" rx="14" ry="2.2" fill="rgba(0,0,0,.35)"/><g class="c-body">
     <circle cx="15" cy="17" r="6" fill="#9a3fd0"/><circle cx="45" cy="17" r="6" fill="#9a3fd0"/><circle cx="15" cy="17" r="3" fill="#e7c6ff"/><circle cx="45" cy="17" r="3" fill="#e7c6ff"/>
     <rect x="9" y="15" width="42" height="46" rx="19" fill="#bf5af2"/><ellipse cx="30" cy="49" rx="12" ry="10" fill="#e7c6ff"/>
     ${eyes(32)}${cheeks(40)}<ellipse cx="30" cy="39.5" rx="2.2" ry="1.6" fill="#5c1d80"/>${mouths(45, '#3d1056')}
-    <g class="c-arm c-chart"><rect x="33" y="43" width="16" height="15" rx="2" fill="#fff"/><rect x="35.5" y="51" width="3" height="5" rx=".6" fill="#ff9f0a"/><rect x="39.8" y="47.5" width="3" height="8.5" rx=".6" fill="#4cd964"/><rect x="44.1" y="45" width="3" height="11" rx=".6" fill="#3d8bfd"/></g>${sweat}</g></svg>`,
+    <g class="c-arm c-chart"><rect x="33" y="43" width="16" height="15" rx="2" fill="#fff"/><rect x="35.5" y="51" width="3" height="5" rx=".6" fill="#ff9f0a"/><rect x="39.8" y="47.5" width="3" height="8.5" rx=".6" fill="#4cd964"/><rect x="44.1" y="45" width="3" height="11" rx=".6" fill="#3d8bfd"/></g>${sweat}${extras('chi')}</g></svg>`,
   so: `<svg viewBox="0 0 60 64" aria-hidden="true"><ellipse cx="30" cy="62" rx="14" ry="2.2" fill="rgba(0,0,0,.35)"/><g class="c-body">
     <g class="c-leg c-leg1"><rect x="20" y="53" width="7" height="9" rx="3.5" fill="#c46f00"/></g><g class="c-leg c-leg2"><rect x="33" y="53" width="7" height="9" rx="3.5" fill="#c46f00"/></g>
     <rect x="11" y="17" width="38" height="41" rx="18" fill="#ff9f0a"/>
     <path d="M12 24 Q30 8 48 24 Z" fill="#c46f00"/><path d="M40 22 Q52 22 54 25 Q46 26 40 25 Z" fill="#a95f00"/><circle cx="30" cy="15.5" r="2" fill="#ffd60a"/>
     ${eyes(33)}${cheeks(41)}${mouths(45, '#4a2a00')}
     <path d="M14 30 L44 54" stroke="#7a4a00" stroke-width="2" opacity=".6"/>
-    <g class="c-arm c-env"><rect x="33" y="46" width="15" height="11" rx="1.5" fill="#fff"/><path d="M33.5 46.5 L40.5 52 L47.5 46.5" fill="none" stroke="#c9c9ce" stroke-width="1.2"/></g>${sweat}</g></svg>`
+    <g class="c-arm c-env"><rect x="33" y="46" width="15" height="11" rx="1.5" fill="#fff"/><path d="M33.5 46.5 L40.5 52 L47.5 46.5" fill="none" stroke="#c9c9ce" stroke-width="1.2"/></g>${sweat}${extras('so')}</g></svg>`
 };
 // 順序＝底部分頁的順序
 const CREW = [{k: 'zen', tab: 'pay', name: '小か', role: '薪資'}, {k: 'ki', tab: 'rec', name: '小お', role: '收支紀錄'}, {k: 'chi', tab: 'sum', name: '小ち', role: '每月彙總'}, {k: 'so', tab: 'data', name: '小ね', role: '資料、同步'}];
 const byTab = t => (CREW.find(c => c.tab === t) || CREW[0]).k, nameOf = k => CREW.find(c => c.k === k).name;
 const owner = () => byTab(W.U && W.U.tab);
+
+/* ---- 養成：等級、經驗值、心情（全部從記帳資料算出來，不另外存） ----
+ * 小お：記帳的月份數×8＋匯入 CSV 次數×10　　小か：薪資單×12＋源泉徴収票×15
+ * 小ち：結餘為正的月份×15＋儲蓄率 20% 以上的月份×10　　小ね：連上試算表 30＋收支每 200 筆 10＋薪資單×3
+ * 心情：sleep（該做的事逾期）／worried（儲蓄率負、同步失敗）／happy／ok */
+const LV = [0, 40, 120, 250, 450], ACC = ['', '星星徽章', '蝴蝶結髮夾', '小皇冠', '閃亮光環'];
+const lvOf = xp => { let l = 1; while (l < LV.length && xp >= LV[l]) l++; return l; };
+function stateOf() {
+  const o = {}, rmd = (() => { try { return W.reminders(); } catch (e) { return []; } })(), has = x => rmd.find(r => r.k === x);
+  const months = new Set(S.recs.map(r => r.d.slice(0, 6))).size, imports = ((S.meta && S.meta.imports) || []).filter(x => !x.manual).length;
+  const slips = W.slips(), gs = W.gensen();
+  let pos = 0, good = 0, last = null; try { const ys = [...new Set(slips.map(p => +p.payDate.slice(0, 4)))]; for (const y of ys) { const B = W.monthBalance(y); for (const r of B.rows) { if (r.nSlip && r.bal > 0) pos++; if (r.rate != null && r.rate >= .2) good++; } }
+    const y0 = new Date().getFullYear(); for (const y of [y0, y0 - 1]) { last = W.monthBalance(y).rows.filter(r => r.nSlip).at(-1) || null; if (last) break; } } catch (e) {}   // 最近一個有薪資單的月份（年初看去年）
+  const be = W.Store.be, gas = W.Store.mode === 'gas', pend = be && be.pending ? be.pending().length : 0, fails = be && be.fails ? be.fails() : 0;
+  const mk = (k, xp, mood, why, tip, go) => { const lv = lvOf(xp); o[k] = {xp, lv, cur: LV[lv - 1], next: LV[lv] ?? null, mood, why, tip, go}; };
+  const c = has('csv'), sl = has('slip');
+  mk('ki', months * 8 + imports * 10, c ? 'sleep' : 'happy', c ? c.title : `已經記了 ${months} 個月`, c ? '匯入上個月的每日家計簿 CSV，小お就會醒來' : '每個月初匯入 CSV，小お會一直很有精神', c ? 'csv' : null);
+  mk('zen', slips.length * 12 + gs.length * 15, sl ? 'sleep' : 'happy', sl ? sl.title : `管理了 ${slips.length} 份薪資單`, sl ? '上傳這個月的薪資單，小か就會醒來' : '發薪日後兩天內上傳薪資單', sl ? 'slip' : null);
+  const rate = last && last.rate;
+  mk('chi', pos * 15 + good * 10, rate == null ? 'ok' : rate < 0 ? 'worried' : rate >= .2 ? 'happy' : 'ok',
+    rate == null ? '今年還沒有可以算儲蓄率的月份' : `${+last.k.slice(4)} 月儲蓄率 ${Math.round(rate * 100)}%`, rate != null && rate < 0 ? '這個月少花一點，結餘回正小ち就不擔心了' : '儲蓄率 20% 以上的月份越多，小ち長得越快', null);
+  mk('so', (gas ? 30 : 0) + Math.floor(S.recs.length / 200) * 10 + slips.length * 3, !gas ? 'ok' : fails && pend ? 'worried' : 'happy',
+    !gas ? '資料只存在這台手機' : fails && pend ? `有 ${pend} 筆送不出去` : '資料都同步好了', !gas ? '到「資料 → 儲存位置」連上 Google 試算表' : fails && pend ? '網路恢復後我會自動重送' : '連著試算表，小ね就會一直很開心', null);
+  return o;
+}
+let ST = {};
+// 把等級、心情套到每一隻身上（分頁那隻、探頭的、分身都一樣）
+function applyState(o = stateOf()) {
+  ST = o; for (const k in o) { const s = o[k]; document.querySelectorAll(`[data-who="${k}"]`).forEach(x => { x.classList.remove('lv1', 'lv2', 'lv3', 'lv4', 'lv5', 'sleep', 'worried');
+    x.classList.add('lv' + s.lv); if (s.mood === 'sleep') x.classList.add('sleep'); if (s.mood === 'worried') x.classList.add('worried'); }); }
+}
+const LVK = 'wen_crew_lv', XPK = 'wen_crew_xp';
+// 資料變了：經驗值增加的飄「+N」；升級的慶祝；剛醒來的道謝
+function growCheck(quiet) {
+  const prev = ST, o = stateOf(); applyState(o);
+  const save = () => { ls.set(LVK, JSON.stringify(Object.fromEntries(CREW.map(c => [c.k, o[c.k].lv])))); ls.set(XPK, JSON.stringify(Object.fromEntries(CREW.map(c => [c.k, o[c.k].xp])))); };
+  if (quiet || !root || root.hidden) return save();   // 第一次：只記下目前的等級、經驗，不慶祝
+  let seen = {}; try { seen = JSON.parse(ls.get(LVK) || '{}'); } catch (e) {}
+  let xp0 = {}; try { xp0 = JSON.parse(ls.get(XPK) || '{}'); } catch (e) {}
+  let t = 0;
+  for (const c of CREW) { const k = c.k, s = o[k], p = prev[k];
+    if (xp0[k] != null && s.xp > xp0[k]) setTimeout(() => act(k, () => gain(k, s.xp - xp0[k]), 2200), t += 350);
+    if (seen[k] && s.lv > seen[k]) setTimeout(() => act(k, () => { levelUp(k); say(k, `升級了！Lv${s.lv}，得到「${ACC[s.lv - 1]}」✦`); }, 3500), t += 900);
+    else if (p && p.mood === 'sleep' && s.mood !== 'sleep') setTimeout(() => act(k, () => { wake(k); say(k, pick(['醒來了！謝謝你', '呼啊～精神來了', '謝謝你，我又有力氣了'])); }, 3000), t += 700); }
+  save();
+}
+function gain(k, n) { const b = el(k); if (!b || red()) return; const f = document.createElement('span'); f.className = 'crew-xp'; f.textContent = `+${n}`; b.append(f); setTimeout(() => f.remove(), 1300); hop(k); }
+function levelUp(k) { const b = el(k); if (!b) return; hop(k); if (red()) return;
+  for (let i = 0; i < 6; i++) { const sp = document.createElement('span'); sp.className = 'crew-spark'; sp.textContent = '✦'; sp.style.left = (15 + i * 14) + '%'; sp.style.animationDelay = i * 70 + 'ms'; b.append(sp); setTimeout(() => sp.remove(), 1200); } }
+function wake(k) { const i = cmOf(k) && cmOf(k).querySelector('.cm-i'); if (!i || red()) return; i.animate([{transform: 'translateY(6px) scale(1,.9)'}, {offset: .4, transform: 'translateY(-8px) scale(.94,1.1)'}, {offset: .7, transform: 'translateY(0) scale(1.05,.95)'}, {transform: 'none'}], {duration: 800, easing: 'ease-out'}); }
+W.crewState = stateOf;
 
 /* ---- 台詞：照 App 裡的數字講 ---- */
 const monthRecs = () => { const k = W.monthKey(W.today()), [a, b] = W.monthRange(k); return S.recs.filter(r => r.cur === 'JPY' && r.d >= a && r.d <= b); };
@@ -84,7 +142,7 @@ let root = null, bubble = null, bubT = 0, turn = {}, active = null, syncing = fa
 const el = k => root && root.querySelector(`.cmb[data-crew="${k}"]`);
 const all = k => [...document.querySelectorAll(`[data-who="${k}"]`)];
 const visible = () => [...document.querySelectorAll('.cm.up, .pk.on .cm, .fly .cm')];
-const inst = (k, extra = '') => `<span class="cm cm-${k} ${extra}" data-who="${k}"><span class="cm-i">${ART[k]}</span></span>`;
+const inst = (k, extra = '') => { const s = ST[k]; return `<span class="cm cm-${k} ${extra} ${s ? 'lv' + s.lv + (s.mood === 'sleep' ? ' sleep' : s.mood === 'worried' ? ' worried' : '') : ''}" data-who="${k}"><span class="cm-i">${ART[k]}</span><span class="zz" aria-hidden="true">z</span></span>`; };
 function build() {
   root = document.createElement('div'); root.className = 'crew'; root.hidden = true; root.setAttribute('aria-label', '小幫手');
   root.innerHTML = CREW.map(c => `<button class="cmb" data-crew="${c.k}" aria-label="${c.name}（${c.role}）：點一下聽牠說">${inst(c.k)}</button>`).join('');
@@ -145,7 +203,8 @@ function say(k, text, a, anchor) {
 }
 function hideBubble() { clearTimeout(bubT); if (bubble) { bubble.hidden = true; bubble._act = null; bubble._id = (bubble._id || 0) + 1; } }
 function talkTo(k) {
-  hop(k); const L = LINES[k](); turn[k] = turn[k] || 0; say(k, L[turn[k]++ % L.length]);
+  hop(k); const s = ST[k], L = [s ? (s.mood === 'sleep' ? `好睏……${s.why}` : s.mood === 'worried' ? `有點擔心：${s.why}` : `Lv${s.lv}・${s.why}`) : null, ...LINES[k]()].filter(Boolean);
+  turn[k] = turn[k] || 0; say(k, L[turn[k]++ % L.length]);
   // 旁邊的兩隻也探頭出來看牠
   const i = CREW.findIndex(c => c.k === k); [i - 1, i + 1].filter(j => j >= 0 && j < CREW.length).forEach(j => { const o = CREW[j].k; peekDock(o, 1500);
     setTimeout(() => { const m = cmOf(o), t = cmOf(k); if (m && t && !red()) { const r = t.getBoundingClientRect(); lookAt(m, r.left + r.width / 2, r.top + 10, 1200); } }, 250); });
@@ -176,7 +235,7 @@ function edgePeek(k, edge) {
 function peekLoop() {
   setTimeout(peekLoop, rnd(3500, 7000));
   if (!live() || peekN > 1) return;
-  const idle = CREW.filter(c => pageOpen() || c.k !== active); const c = pick(idle); if (!c) return;
+  const idle = CREW.filter(c => (pageOpen() || c.k !== active) && !(ST[c.k] && ST[c.k].mood === 'sleep')); const c = pick(idle); if (!c) return;
   const edges = ['left', 'right', 'top', 'bottom'];
   const e = pick(edges);
   if (e === 'bottom' && !pageOpen()) { peekDock(c.k, rnd(1400, 2200)); setTimeout(() => { const m = cmOf(c.k); if (m && !red()) m.querySelector('.c-pupils').animate([{transform: 'translate(0,0)'}, {offset: .3, transform: 'translate(-2.4px,-2px)'}, {offset: .7, transform: 'translate(2.4px,-2px)'}, {transform: 'translate(0,0)'}], {duration: 1400}); }, 300); }
@@ -317,7 +376,7 @@ function onSync() { const be = W.Store.be; if (!be || !be.pending) return; const
 
 /* ---- 開啟、設定 ---- */
 const enabled = () => ls.get(KEY) !== '0';
-function sync() { if (!root) return; const on = enabled() && !W.$('#tabs').hidden && !!S.meta; root.hidden = !on; document.body.classList.toggle('crew-on', on);
+function sync() { if (!root) return; const on = enabled() && !W.$('#tabs').hidden && !!S.meta; if (on) applyState(); root.hidden = !on; document.body.classList.toggle('crew-on', on);
   if (!on) { hideBubble(); document.querySelectorAll('.pk, .fly').forEach(x => x.remove()); } else { place(); setActive(owner()); } }
 function greet() {
   if (!root || root.hidden) return; const today = W.today();
@@ -326,13 +385,26 @@ function greet() {
   const x = L[0]; if (!x) return; ls.set(RMD, today); const k = x.k === 'csv' ? 'ki' : 'zen';
   act(k, () => { mood(k, 'happy'); say(k, x.title, {label: x.act, f: () => { if (x.k === 'csv') W.pickCsv(); else if (x.k === 'slip') W.openAdd(); else { W.U.year = x.year; W.U.sub = 'tx'; W.U.tab === 'pay' ? W.render() : W.setTab('pay'); } }}); }, 9000);
 }
-W.crew = {say, hop, mood, enabled, greet, show: on => { ls.set(KEY, on ? '1' : '0'); sync(); if (on) everyone(); }};
+function openStatus() {
+  const o = stateOf(); applyState(o);
+  W.page('modal', pg => { pg.in.innerHTML = W.head(W.bx('x', W.I.x, '關閉'), '小幫手的狀態') + `<div class="note" style="padding:0 16px 10px">等級和心情都是照你的記帳資料算的：按時匯入 CSV、上傳薪資單、存下錢，牠們就會長大、解鎖配件。</div>
+    <div class="lst crs">${CREW.map(c => { const s = o[c.k], pct = s.next ? Math.round((s.xp - s.cur) / (s.next - s.cur) * 100) : 100;
+      return `<div class="li cr"><span class="cr-av">${inst(c.k)}</span><span class="l"><b>${esc(c.name)} <small class="sub">${esc(c.role)}・Lv${s.lv}</small></b>
+        <span class="xpb"><i style="width:${pct}%"></i></span><small>${s.next ? `經驗 ${s.xp}／${s.next}・下一級得到「${ACC[s.lv]}」` : `經驗 ${s.xp}・滿級`}</small>
+        <small class="${s.mood === 'sleep' ? 'red' : s.mood === 'worried' ? 'red' : 'green'}">${{sleep: '打瞌睡中', worried: '有點擔心', happy: '很開心', ok: '普通'}[s.mood]}：${esc(s.why)}</small><small class="sub">${esc(s.tip)}</small>
+        ${s.go ? `<button class="pb sm" data-go="${s.go}">${s.go === 'csv' ? '匯入 CSV' : '上傳薪資單'}</button>` : ''}</span></div>`; }).join('')}</div>
+    <div class="note" style="padding:10px 16px 24px">配件：Lv2 星星徽章、Lv3 蝴蝶結髮夾、Lv4 小皇冠、Lv5 閃亮光環。</div>`;
+    pg.in.querySelector('[data-x]').onclick = () => pg.close();
+    pg.in.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { pg.close(); b.dataset.go === 'csv' ? W.pickCsv() : W.openAdd(); }); });
+}
+W.crew = {say, hop, mood, enabled, greet, openStatus, show: on => { ls.set(KEY, on ? '1' : '0'); sync(); if (on) everyone(); }};
 
 function init() {
   build(); sync();
   const tabs = W.$('#tabs'); new MutationObserver(() => { const was = !root.hidden; sync(); if (!root.hidden && !was) setTimeout(greet, 1100); }).observe(tabs, {attributes: true, attributeFilter: ['hidden']});
   new ResizeObserver(place).observe(tabs); addEventListener('resize', place);
-  const r0 = W.render; W.render = o => { r0(o); try { if (root && !root.hidden) { place(); setActive(owner()); } } catch (e) {} };
+  const r0 = W.render; let sig = ''; W.render = o => { r0(o); try { if (root && !root.hidden) { place(); setActive(owner());
+    const g = [S.recs.length, Object.keys(S.ps).length, (S.meta.imports || []).length, W.Store.be && W.Store.be.pending ? W.Store.be.pending().length : 0].join(); if (g !== sig) { const first = !sig; sig = g; growCheck(first && !ls.get(XPK)); } } } catch (e) {} };
   const t0 = W.toast; W.toast = (m, o) => { t0(m, o); try { onToast(m); } catch (e) {} };
   const s0 = W.syncBadge; W.syncBadge = () => { s0(); try { onSync(); } catch (e) {} };
   const pg0 = W.page; W.page = (type, build) => { const p = pg0(type, build); try { help(type, 'open', p.el); } catch (e) {}

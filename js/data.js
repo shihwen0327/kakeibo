@@ -17,6 +17,7 @@ W.renderData = () => {
       <button class="sr" data-conn><span class="k">儲存位置</span><span class="v">${esc(W.Store.label())}</span>${W.Store.inClaude ? '' : '<span class="gt">›</span>'}</button></div>
     <div class="sec">匯入紀錄</div><div class="sl">${S.meta.imports.slice().reverse().map(x => `<div class="sr" style="align-items:flex-start;padding-top:10px;padding-bottom:10px"><span class="k" style="white-space:normal"><span style="font-size:15px">${new Date(x.at).toLocaleString('ja-JP', {dateStyle: 'short', timeStyle: 'short'})}</span><br><span class="sub" style="font-size:13px">${esc(x.file)}${x.note ? '・' + esc(x.note) : ''}</span><br><span style="font-size:13px">共 ${x.total} 筆：新增 <b class="green">${x.add}</b>・更新 <b>${x.upd}</b>・刪除 <b class="red">${x.del}</b></span></span>${W.fileReady(x.csv) ? `<a class="lk" href="${esc(W.fileUrl(x.csv))}" target="_blank" rel="noopener">原檔</a>` : ''}</div>`).join('') || '<div class="sr"><span class="k sub">還沒有</span></div>'}</div>
     <div class="sec">設定與匯出</div><div class="sl">
+      <button class="sr" data-crewst><span class="k">小幫手的狀態（等級、心情）</span><span class="gt">›</span></button>
       <label class="sr"><span class="k">小幫手（住在分頁裡的小か、小お、小ち、小ね）</span><span class="sw"><input type="checkbox" data-crew ${W.crew && W.crew.enabled() ? 'checked' : ''} aria-label="顯示小幫手"><i></i></span></label>
       <button class="sr" data-ms><span class="k">彙總的月份起算日</span><span class="v">${S.meta.settings.monthStart === 1 ? '每月 1 日（日曆月）' : `每月 ${S.meta.settings.monthStart} 日`}</span><span class="gt">›</span></button>
       <button class="sr" data-exr><span class="k">匯出全部收支紀錄（CSV）</span><span class="gt">›</span></button>
@@ -25,7 +26,7 @@ W.renderData = () => {
       ${W.Store.mode === 'gas' ? '<button class="sr" data-gbak><span class="k">立即備份到 Drive</span><span class="v">每月 1 日自動</span><span class="gt">›</span></button>' : ''}
       <button class="sr" data-rst><span class="k">從備份檔還原</span><span class="gt">›</span></button></div><div style="height:20px"></div>`;
   const app = W.$('#app'); W.setApp(app, h);
-  app.querySelector('[data-imp]').onclick = pickCsv; const cw = app.querySelector('[data-crew]'); if (cw) cw.onchange = () => W.crew && W.crew.show(cw.checked); W.bindRemind(app);
+  app.querySelector('[data-imp]').onclick = pickCsv; const cst = app.querySelector('[data-crewst]'); if (cst) cst.onclick = () => W.crew && W.crew.openStatus(); const cw = app.querySelector('[data-crew]'); if (cw) cw.onchange = () => W.crew && W.crew.show(cw.checked); W.bindRemind(app);
   app.querySelector('[data-ms]').onclick = e => W.popover(e.currentTarget, [1, 10].map(v => ({t: v === 1 ? '每月 1 日（日曆月）' : '每月 10 日（10 日到下月 9 日）', f: () => { S.meta.settings.monthStart = v; W.saveMeta(); W.R.mk = null; W.R.sy = null; W.transition(() => W.render(), 'fade', {quiet: true}); }})));
   app.querySelector('[data-bak]').onclick = () => { W.exportBackup(); W.toast('已下載備份檔'); };
   const gb = app.querySelector('[data-gbak]'); if (gb) gb.onclick = async () => { if (gb.disabled) return; gb.disabled = true; const v = gb.querySelector('.v'), v0 = v.textContent; v.textContent = '備份中…';

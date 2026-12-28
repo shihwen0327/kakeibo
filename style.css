@@ -676,3 +676,17 @@ body.crew-typing .c-pen{animation-duration:.55s}body.crew-typing .c-tap{animatio
 .crew-bub.in{animation:bubIn .3s cubic-bezier(.3,.7,.4,1)}@keyframes bubIn{from{opacity:0;transform:translateY(8px) scale(.96)}}
 body.crew-on #app{padding-bottom:calc(env(safe-area-inset-bottom) + 120px)}body.crew-on .toast{bottom:calc(env(safe-area-inset-bottom) + 200px)}
 @media (prefers-reduced-motion: reduce){.cm,.cm *,.crew-bub,.pk{animation:none!important}.cm svg,.cmb .cm{transition:none}}
+/* 養成：配件依等級出現、打瞌睡（閉眼＋Zzz、縮低一點）、擔心（冒汗）、+經驗值、狀態頁 */
+.cm .acc,.cm .c-sleep{display:none}.cm.lv2 .acc2,.cm.lv3 .acc2,.cm.lv4 .acc2,.cm.lv5 .acc2,.cm.lv3 .acc3,.cm.lv4 .acc3,.cm.lv5 .acc3,.cm.lv4 .acc4,.cm.lv5 .acc4{display:inline}
+.cm.lv5 svg{filter:drop-shadow(0 0 4px rgba(255,214,10,.75))}
+.cm.sleep .c-eyes{display:none}.cm.sleep .c-sleep{display:inline}.cm.sleep .c-arm{animation-play-state:paused}
+.cm.sleep .cm-i{animation:crewSnooze 3.6s ease-in-out infinite}@keyframes crewSnooze{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(2px) rotate(4deg) scale(1.03,.97)}}
+.cmb .cm.up.sleep{transform:translateY(24px)}
+.cm .zz{display:none;position:absolute;right:-2px;top:2px;font-size:12px;font-weight:700;color:#cfe6ff;pointer-events:none}
+.cm.sleep .zz{display:block;animation:crewZz 2.2s ease-out infinite}@keyframes crewZz{0%{transform:translate(0,6px) scale(.6);opacity:0}30%{opacity:1}100%{transform:translate(8px,-14px) scale(1.2);opacity:0}}
+.cm.worried .m-n{display:none}.cm.worried .m-s,.cm.worried .c-sweat{display:inline}
+.crew-xp{position:absolute;left:50%;top:-2px;font-size:13px;font-weight:800;color:#ffd60a;text-shadow:0 1px 2px rgba(0,0,0,.6);pointer-events:none;animation:crewXp 1.2s ease-out forwards}
+@keyframes crewXp{from{transform:translate(-50%,6px);opacity:0}25%{opacity:1}to{transform:translate(-50%,-26px);opacity:0}}
+.crs .cr{align-items:flex-start;gap:12px;padding-top:12px;padding-bottom:12px}.cr-av{flex:none;width:46px;height:50px;position:relative}.cr-av .cm{position:static}
+.cr .l{display:flex;flex-direction:column;gap:3px}.cr .l small{font-size:13px;white-space:normal}.cr .pb.sm{align-self:flex-start;margin-top:4px}
+.xpb{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin:3px 0}.xpb i{display:block;height:100%;background:linear-gradient(90deg,#4cd964,#ffd60a);border-radius:3px}
