@@ -615,10 +615,13 @@ tr.gone td{color:var(--sub)}.cmpn{padding:0 16px 6px}
 #splash span{grid-area:1/1;transform:translateY(96px);font-size:13px;color:var(--sub);opacity:0;animation:splashTxt .3s ease 1.5s forwards}   /* 等比較久才出現「載入中…」 */
 @keyframes splashTxt{to{opacity:1}}
 /* ===== 小幫手（js/crew.js）：坐在分頁列左上方的三隻 ===== */
-.crew{position:fixed;left:calc(max(16px, 50% - 264px) + 10px);bottom:calc(env(safe-area-inset-bottom) + 68px);z-index:31;display:flex;align-items:flex-end;pointer-events:none}
+.crew{position:fixed;left:calc(max(16px, 50% - 264px) + 10px);bottom:calc(env(safe-area-inset-bottom) + 68px);z-index:41;display:flex;align-items:flex-end;pointer-events:none;transition:transform .35s cubic-bezier(.3,.7,.4,1)}
+.crew.onpage{transform:translateY(58px) scale(.82);transform-origin:0 100%}.crew.onpage .cm{pointer-events:none}   /* 頁面裡縮小、點擊穿過（不擋輸入框） */   /* 明細頁、新增畫面裡：坐到畫面最下面 */
+body.crew-on .page>.in{padding-bottom:calc(env(safe-area-inset-bottom) + 64px)}
 .crew.raised{z-index:45}.crew.tuck{opacity:0;transition:opacity .25s ease}
 .cm{position:relative;pointer-events:auto;width:46px;height:50px;padding:0;margin:0 -3px;background:none;transform-origin:50% 100%}
-.cm svg{width:100%;height:100%;overflow:visible;transform-origin:50% 100%;transition:transform .24s cubic-bezier(.3,.7,.4,1)}
+.cm svg{width:100%;height:100%;overflow:visible;transform-origin:50% 100%;transform:rotate(var(--lean,0deg));transition:transform .24s cubic-bezier(.3,.7,.4,1)}
+.crew.scrolling .cm svg{transition-duration:.1s}.cm .c-pupils{transform:translateY(var(--look,0px));transition:transform .2s}
 .cm .c-body,.cm .c-eyes,.cm .c-arm,.cm .c-leg{transform-box:fill-box}
 .cm .c-body{transform-origin:50% 100%;animation:crewBreathe 3.4s ease-in-out infinite}.cm-zen .c-body{animation-delay:-1.1s}.cm-so .c-body{animation-delay:-2.3s}
 @keyframes crewBreathe{50%{transform:scale(1.05,.95)}}
@@ -652,7 +655,7 @@ tr.gone td{color:var(--sub)}.cmpn{padding:0 16px 6px}
 .crew-fly.env{opacity:1;background:#fff;border-top:3px solid #ff9f0a;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .crew.paused *{animation-play-state:paused!important}
 /* 說話泡泡 */
-.crew-bub{position:fixed;left:max(16px, 50% - 264px);bottom:calc(env(safe-area-inset-bottom) + 124px);z-index:32;max-width:min(300px, calc(100% - 32px));padding:10px 14px 11px;border-radius:18px;display:flex;flex-direction:column;gap:3px;font-size:15px;line-height:1.45;color:#fff;
+.crew-bub{position:fixed;left:max(16px, 50% - 264px);bottom:calc(env(safe-area-inset-bottom) + 124px);z-index:42;max-width:min(300px, calc(100% - 32px));padding:10px 14px 11px;border-radius:18px;display:flex;flex-direction:column;gap:3px;font-size:15px;line-height:1.45;color:#fff;
   background:var(--glass-grad),var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:var(--glass-border);box-shadow:var(--glass-hi),var(--glass-shadow)}
 .crew-bub::after{content:"";position:absolute;bottom:-6px;left:var(--tail,24px);width:12px;height:12px;transform:rotate(45deg);background:rgba(44,44,48,.9);border-right:var(--glass-border);border-bottom:var(--glass-border)}
 .crew-bub b{font-size:12px;font-weight:600;color:var(--sub)}.crew-bub .pb.sm{align-self:flex-start;margin-top:6px}
@@ -664,3 +667,6 @@ body.crew-on #app{padding-bottom:calc(env(safe-area-inset-bottom) + 132px)}body.
 .cm-zen .cm-i{animation-duration:2.9s;animation-delay:-.9s}.cm-so .cm-i{animation-duration:2.4s;animation-delay:-1.7s}
 @keyframes crewIdle{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-2deg)}50%{transform:translateY(0) scale(1.03,.97)}75%{transform:translateY(-2px) rotate(2deg)}}
 .cm-so.run .cm-i{animation:crewBob .26s ease-in-out infinite alternate}
+/* 打字時：寫字、按計算機、晃動都變快 */
+.crew.typing .c-pen{animation-duration:.55s}.crew.typing .c-tap{animation-duration:.7s}.crew.typing .cm-i{animation-duration:1s}
+body:has(.crew.onpage) .crew-bub{bottom:calc(env(safe-area-inset-bottom) + 66px)}

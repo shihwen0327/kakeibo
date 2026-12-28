@@ -96,7 +96,7 @@ function pass(from, to, kind) { const f = root.querySelector('.crew-fly'), a = e
     {duration: 700, easing: 'cubic-bezier(.4,0,.4,1)'}).finished.catch(() => {}).then(() => { f.className = 'crew-fly'; }); }
 async function work() {
   clearTimeout(workT); workT = setTimeout(work, 9000 + Math.random() * 9000);
-  if (!root || root.hidden || document.hidden || red() || W.stack.length || running) return;
+  if (!root || root.hidden || document.hidden || red() || running) return;
   await pass('ki', 'zen', 'paper'); hop('zen'); await new Promise(r => setTimeout(r, 1400));
   if (root.hidden) return; await pass('zen', 'so', 'env'); run(true); setTimeout(() => { if (!syncing) run(false); hop('so'); }, 1300);
 }
@@ -167,11 +167,43 @@ function help(type, phase, pg) {
   pose(P, true); if (P === 'pull') { if (type === 'push') { run(true); rope('so', pg, 'left', D); } else rope('ki', pg, 'top', D); }
   setTimeout(() => { if (n !== helpN) return; pose(P, false); if (P === 'pull' && !syncing) run(false);
     CREW.forEach((c, i) => hop(c.k, i * 90));
-    if (phase === 'open') { root.classList.add('tuck'); setTimeout(() => { if (n === helpN) root.classList.remove('raised', 'tuck'); }, 260); }
-    else root.classList.remove('raised'); }, D);
+    root.classList.remove('raised'); onPage(); }, D);
 }
 function opened(k) { if (!root || root.hidden) return; hop(k); const b = el(k); if (!b || red()) return; b.classList.add('open'); setTimeout(() => b.classList.remove('open'), 700);
   const sp = document.createElement('span'); sp.className = 'crew-spark'; sp.textContent = '✦'; b.append(sp); setTimeout(() => sp.remove(), 800); }
+
+/* ---- 跟著操作一起動 ----
+ * 點畫面：三隻一起轉頭看點的位置、依序輕跳；捲動：跟著往後仰、眼睛跟著看，停下彈回；
+ * 換頁、換月份、切小分頁：一起往畫面移動的方向擺；打字：寫字、按計算機變快 */
+const live = () => root && !root.hidden && !red() && !document.hidden;
+// 有開著的明細頁／新增畫面時，三隻跟著進去，坐到畫面左下角（分頁列被蓋住了）
+const onPage = () => { if (root) root.classList.toggle('onpage', W.stack.some(p => !p.closing)); };
+let tapAt = 0;
+function onTap(x, y) {
+  if (!live()) return; const now = performance.now(), quick = now - tapAt < 260; tapAt = now;
+  CREW.forEach((c, i) => { const b = el(c.k); if (!b) return; const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height * .45;
+    const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1, px = dx / d * 2.6, py = dy / d * 2.2, lean = Math.max(-12, Math.min(12, dx / 18));
+    b.querySelector('.c-pupils').animate([{transform: `translate(${px}px,${py}px)`}, {offset: .75, transform: `translate(${px}px,${py}px)`}, {transform: 'translate(0,0)'}], {duration: 1100, easing: 'ease-out'});
+    if (quick) return;
+    b.querySelector('.cm-i').animate([{transform: 'translateY(0) rotate(0)'}, {offset: .3, transform: `translateY(-7px) rotate(${lean}deg)`}, {offset: .6, transform: `translateY(0) rotate(${lean * .6}deg) scale(1.05,.95)`}, {transform: 'translateY(0) rotate(0)'}],
+      {duration: 560, delay: i * 70, easing: 'cubic-bezier(.3,.7,.4,1)'}); });
+}
+let lastY = scrollY, scT = 0, scV = 0;
+function onScroll() {
+  const y = scrollY, dy = y - lastY; lastY = y; if (!live()) return;
+  scV = scV * .6 + dy * .4; const lean = Math.max(-14, Math.min(14, -scV * .9)), look = Math.max(-2.4, Math.min(2.4, scV * .25));
+  root.style.setProperty('--lean', lean + 'deg'); root.style.setProperty('--look', look + 'px'); root.classList.add('scrolling');
+  clearTimeout(scT); scT = setTimeout(() => { scV = 0; root.style.setProperty('--lean', '0deg'); root.style.setProperty('--look', '0px'); root.classList.remove('scrolling'); }, 140);
+}
+function swing(dir) {   // dir：-1＝畫面往左（新內容從右邊來）、1＝往右
+  if (!root || root.hidden || red()) return;
+  CREW.forEach((c, i) => { const b = el(c.k); if (!b) return;
+    b.querySelector('.cm-i').animate([{transform: 'translateX(0) rotate(0)'}, {offset: .35, transform: `translateX(${dir * 7}px) rotate(${dir * 10}deg)`}, {offset: .7, transform: `translateX(${-dir * 2}px) rotate(${-dir * 4}deg)`}, {transform: 'translateX(0) rotate(0)'}],
+      {duration: 620, delay: (dir < 0 ? 2 - i : i) * 60, easing: 'ease-out'}); });
+}
+let typT = 0;
+function onType() { if (!root || root.hidden || red()) return; root.classList.add('typing'); clearTimeout(typT); typT = setTimeout(() => root.classList.remove('typing'), 900);
+  const k = CREW[Math.random() * 3 | 0].k, b = el(k); if (b && Math.random() < .35) b.querySelector('.cm-i').animate([{transform: 'translateY(0)'}, {transform: 'translateY(-4px)'}, {transform: 'translateY(0)'}], {duration: 240}); }
 
 W.crew = {say, hop, look, mood, show: on => { ls.set(KEY, on ? '1' : '0'); sync(); if (on) { hop('ki'); hop('zen', 120); hop('so', 240); } }, enabled, greet};
 function init() {
@@ -182,6 +214,10 @@ function init() {
   const pg0 = W.page; W.page = (type, build) => { const p = pg0(type, build); try { help(type, 'open', p.el); } catch (e) {}
     const c0 = p.close; p.close = () => { if (!p.closing) try { help(type, 'close', p.el); } catch (e) {} c0(); }; return p; };
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-om], [data-tgl], [data-sall]'); if (t) opened(t.closest('[data-tgl], [data-sall]') ? 'ki' : 'zen'); });
+  document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.crew, .crew-bub')) return; onTap(e.clientX, e.clientY); }, {passive: true, capture: true});
+  addEventListener('scroll', onScroll, {passive: true});
+  document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input, textarea')) onType(); }, true);
+  const tr0 = W.transition; W.transition = (update, dir, opts) => { const d = {left: -1, segL: -1, pushL: -1, right: 1, segR: 1, pushR: 1}[dir]; const r = tr0(update, dir, opts); if (d) try { swing(d); } catch (e) {} return r; };
   const st0 = W.setTab; W.setTab = t => { const TABS = ['pay', 'rec', 'sum', 'data'], d = Math.sign(TABS.indexOf(t) - TABS.indexOf(W.U.tab)); st0(t); if (d) look(d); };
   document.addEventListener('visibilitychange', () => root.classList.toggle('paused', document.hidden));
   workT = setTimeout(work, 4500); setTimeout(fidget, 2500);
