@@ -67,7 +67,7 @@ let root = null, bubble = null, bubT = 0, turn = {ki: 0, zen: 0, so: 0}, workT =
 const el = k => root && root.querySelector(`[data-crew="${k}"]`);
 function build() {
   root = document.createElement('div'); root.className = 'crew'; root.hidden = true; root.setAttribute('aria-label', '小幫手');
-  root.innerHTML = CREW.map(c => `<button class="cm cm-${c.k}" data-crew="${c.k}" aria-label="${c.name}（${c.role}）：點一下聽它說">${ART[c.k]}</button>`).join('') + '<span class="crew-fly" aria-hidden="true"></span>';
+  root.innerHTML = CREW.map(c => `<button class="cm cm-${c.k}" data-crew="${c.k}" aria-label="${c.name}（${c.role}）：點一下聽它說"><span class="cm-i">${ART[c.k]}</span></button>`).join('') + '<span class="crew-fly" aria-hidden="true"></span>';
   bubble = document.createElement('div'); bubble.className = 'crew-bub'; bubble.setAttribute('role', 'status'); bubble.hidden = true;
   document.body.append(root, bubble);
   root.addEventListener('click', e => { const b = e.target.closest('[data-crew]'); if (!b) return; const k = b.dataset.crew;
@@ -95,10 +95,24 @@ function pass(from, to, kind) { const f = root.querySelector('.crew-fly'), a = e
   return f.animate([{transform: `translate(${x0}px,${y}px) rotate(0)`, opacity: 1}, {offset: .5, transform: `translate(${(x0 + x1) / 2}px,${y - 26}px) rotate(180deg)`, opacity: 1}, {transform: `translate(${x1}px,${y}px) rotate(360deg)`, opacity: 1}],
     {duration: 700, easing: 'cubic-bezier(.4,0,.4,1)'}).finished.catch(() => {}).then(() => { f.className = 'crew-fly'; }); }
 async function work() {
-  clearTimeout(workT); workT = setTimeout(work, 25000 + Math.random() * 20000);
+  clearTimeout(workT); workT = setTimeout(work, 9000 + Math.random() * 9000);
   if (!root || root.hidden || document.hidden || red() || W.stack.length || running) return;
   await pass('ki', 'zen', 'paper'); hop('zen'); await new Promise(r => setTimeout(r, 1400));
   if (root.hidden) return; await pass('zen', 'so', 'env'); run(true); setTimeout(() => { if (!syncing) run(false); hop('so'); }, 1300);
+}
+const FID = {
+  hop: b => b.animate([{transform: 'translateY(0)'}, {offset: .35, transform: 'translateY(-9px)'}, {offset: .7, transform: 'translateY(0) scale(1.06,.94)'}, {transform: 'translateY(0)'}], {duration: 520, easing: 'ease-out'}),
+  wiggle: b => b.animate([{transform: 'rotate(0)'}, {transform: 'rotate(-9deg)'}, {transform: 'rotate(8deg)'}, {transform: 'rotate(-5deg)'}, {transform: 'rotate(0)'}], {duration: 700, easing: 'ease-in-out'}),
+  spin: b => b.animate([{transform: 'scaleX(1)'}, {offset: .5, transform: 'scaleX(-1)'}, {transform: 'scaleX(1)'}], {duration: 600, easing: 'ease-in-out'}),
+  peek: (b, k) => { const i = CREW.findIndex(c => c.k === k), d = i === 0 ? 1 : i === 2 ? -1 : (Math.random() < .5 ? -1 : 1);
+    b.querySelector('.c-pupils').animate([{transform: 'translateX(0)'}, {offset: .15, transform: `translateX(${d * 2.5}px)`}, {offset: .85, transform: `translateX(${d * 2.5}px)`}, {transform: 'translateX(0)'}], {duration: 1600});
+    return b.animate([{transform: 'rotate(0)'}, {offset: .2, transform: `rotate(${d * 7}deg)`}, {offset: .8, transform: `rotate(${d * 7}deg)`}, {transform: 'rotate(0)'}], {duration: 1600, easing: 'ease-in-out'}); }
+};
+function fidget() {
+  setTimeout(fidget, 3000 + Math.random() * 4000);
+  if (!root || root.hidden || document.hidden || red()) return;
+  const c = CREW[Math.random() * 3 | 0], b = el(c.k), i = b && b.querySelector('.cm-i'); if (!i || i.getAnimations().some(x => !(window.CSSAnimation && x instanceof CSSAnimation)) || b.classList.contains('run')) return;   // 閒置晃動（CSS）不算「忙」
+  const acts = ['hop', 'wiggle', 'peek', 'peek', 'hop', 'spin'], a = acts[Math.random() * acts.length | 0]; FID[a](i, c.k);
 }
 let syncing = false;
 function run(on) { const b = el('so'); if (!b) return; running = on; b.classList.toggle('run', on); }
@@ -170,7 +184,7 @@ function init() {
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-om], [data-tgl], [data-sall]'); if (t) opened(t.closest('[data-tgl], [data-sall]') ? 'ki' : 'zen'); });
   const st0 = W.setTab; W.setTab = t => { const TABS = ['pay', 'rec', 'sum', 'data'], d = Math.sign(TABS.indexOf(t) - TABS.indexOf(W.U.tab)); st0(t); if (d) look(d); };
   document.addEventListener('visibilitychange', () => root.classList.toggle('paused', document.hidden));
-  workT = setTimeout(work, 12000);
+  workT = setTimeout(work, 4500); setTimeout(fidget, 2500);
 }
 init();
 }
