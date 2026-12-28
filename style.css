@@ -690,3 +690,4 @@ body.crew-on #app{padding-bottom:calc(env(safe-area-inset-bottom) + 120px)}body.
 .crs .cr{align-items:flex-start;gap:12px;padding-top:12px;padding-bottom:12px}.cr-av{flex:none;width:46px;height:50px;position:relative}.cr-av .cm{position:static}
 .cr .l{display:flex;flex-direction:column;gap:3px}.cr .l small{font-size:13px;white-space:normal}.cr .pb.sm{align-self:flex-start;margin-top:4px}
 .xpb{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin:3px 0}.xpb i{display:block;height:100%;background:linear-gradient(90deg,#4cd964,#ffd60a);border-radius:3px}
+.crew-bub[hidden],.crew[hidden]{display:none!important}   /* 有寫 display 的元素，hidden 要另外寫才會真的藏起來 */
