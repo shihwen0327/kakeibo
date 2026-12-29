@@ -29,6 +29,7 @@
 <div id="splash" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="60" fill="#4cd964"/><path d="M42.4 40.4L60 62L77.6 40.4" fill="none" stroke="#0b3d12" stroke-width="6"/><path d="M60 61V93M43 68H77M43 78H77" fill="none" stroke="#0b3d12" stroke-width="4.8"/></svg><span>載入中…</span></div>
 <div id="app"></div>
 <nav class="tabs" id="tabs" hidden>
+  <button data-tab="pend"><svg class="ic" viewBox="0 0 24 24"><path d="M3 13h5l1.5 3h5l1.5-3h5M3 13l2.5-8h13L21 13v6H3z"/></svg><span>待記</span></button>
   <button data-tab="pay" class="on"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 6.5l4 5.5 4-5.5M12 12v6M8.5 13h7M8.5 15.8h7"/></svg><span>薪資</span></button>
   <button data-tab="rec"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg><span>收支紀錄</span></button>
   <button data-tab="sum"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>每月彙總</span></button>
@@ -40,6 +41,7 @@
 <script src="js/salary.js"></script>
 <script src="js/records.js"></script>
 <script src="js/data.js"></script>
+<script src="js/pending.js"></script>
 <script src="js/main.js"></script>
 <script src="js/crew.js"></script>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|claudeusercontent/.test(location.host)) navigator.serviceWorker.register('sw.js').catch(() => {});</script>

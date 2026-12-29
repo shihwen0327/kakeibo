@@ -8,10 +8,10 @@ W.render = (o = {}) => {
   W.$$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === W.U.tab));
   tabFx();
   const y = window.scrollY; W.patchMode = !!o.patch;
-  try { ({pay: W.renderSalary, rec: W.renderRecords, sum: W.renderSummary, data: W.renderData})[W.U.tab](); } finally { W.patchMode = false; }
+  try { ({pend: W.renderPending, pay: W.renderSalary, rec: W.renderRecords, sum: W.renderSummary, data: W.renderData})[W.U.tab](); } finally { W.patchMode = false; }
   window.scrollTo(0, y);
   W.patchAnim = !!o.patch; try { fx(W.$('#app')); } finally { W.patchAnim = false; }
-  W.syncBadge();
+  W.syncBadge(); W.pendBadge();
 };
 /* 底部分頁：目前分頁底下那塊亮玻璃（.tabi）滑到新位置，0.25 秒；滑動中 scaleX 1.15、停下回到 1（像液體）；第一次直接放好 */
 let tabX = null;
@@ -28,7 +28,7 @@ function tabFx() {
 /* 重畫之後：分段按鈕亮塊、大數字（播不播看 W.changed／cntPrev 的規則） */
 function fx(app) { W.segFx(app); W.countAll(app); }
 // 底部分頁：內容瞬間換（不轉場），捲回頂端；進入的那一頁圖表、大數字重播
-const TABS = ['pay', 'rec', 'sum', 'data'];
+const TABS = ['pend', 'pay', 'rec', 'sum', 'data'];
 W.setTab = t => { if (t === W.U.tab) return; const dir = TABS.indexOf(t) > TABS.indexOf(W.U.tab) ? 'pushL' : 'pushR';
   W.transition(() => { W.resetFx(t); W.U.tab = t; W.render(); }, dir, {top: true}); };   // 整頁從旁邊推入（往右邊的分頁 → 從右邊進來）
 /* 內容區左右滑：換月份／年份（有 ‹ › 的頁面）。內容跟著手指，放開超過 30% 寬度或速度夠快就換，否則彈回；垂直捲動優先 */
@@ -92,7 +92,8 @@ async function welcome() {
   const cn = W.$('#cn'); if (cn) cn.onclick = () => W.openConnect(true);
   W.$('#emp').onclick = () => run(() => W.importBackup({app: 'wen-kakeibo', slips: [], recs: []}, prog));
 }
-function start() { W.transition(() => { W.resetFx(); W.$('#tabs').hidden = false; W.render(); }); W.hideSplash(); }   // 從歡迎畫面／載入完成進入 App：瞬間換，圖表、數字重播
+function start() { if (W.pendCount()) W.U.tab = 'pend';   // 有待記的付款：打開就先看待記
+  W.transition(() => { W.resetFx(); W.$('#tabs').hidden = false; W.render(); }); W.hideSplash(); }   // 從歡迎畫面／載入完成進入 App：瞬間換，圖表、數字重播
 async function prep() {   // 每次拿到伺服器資料後做的一次性整理（已做過的會直接跳過）
   try { await W.seedUpdate(); } catch (e) {}
   try { if (W.purgeOnce()) await W.flush(); } catch (e) { console.error("purge", e); }
@@ -137,6 +138,7 @@ setInterval(() => { const be = W.Store.be; if (be && be.pending().length) be.tic
 let badgeOn = false, badgeT = 0;
 const OUTN = {putRecs: x => `收支紀錄 ${x.payload.recs.length} 筆（新增／更新）`, delRecs: x => `刪除收支紀錄 ${x.payload.ids.length} 筆`,
   putSlip: x => `儲存 ${x.payload.slip.kind || ''} ${x.payload.slip.payDate || x.payload.slip.year || ''} ${x.payload.slip.company || ''}`.replace(/\s+/g, ' '), delSlip: x => `刪除薪資單等紀錄（${x.payload.id}）`,
+  putPends: x => `待記 ${x.payload.items.length} 筆（新增／更新）`, delPends: x => `刪除待記 ${x.payload.ids.length} 筆`,
   putMeta: () => '設定、匯入紀錄', saveFile: x => `上傳檔案 ${x.label || x.payload.name || ''}`};
 W.syncBadge = () => {
   const be = W.Store.be, L = be ? be.pending() : [], now = Date.now();

@@ -691,3 +691,22 @@ body.crew-on #app{padding-bottom:calc(env(safe-area-inset-bottom) + 120px)}body.
 .cr .l{display:flex;flex-direction:column;gap:3px}.cr .l small{font-size:13px;white-space:normal}.cr .pb.sm{align-self:flex-start;margin-top:4px}
 .xpb{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin:3px 0}.xpb i{display:block;height:100%;background:linear-gradient(90deg,#4cd964,#ffd60a);border-radius:3px}
 .crew-bub[hidden],.crew[hidden]{display:none!important}   /* 有寫 display 的元素，hidden 要另外寫才會真的藏起來 */
+/* ---- 待記（js/pending.js） ---- */
+.tabs button{position:relative}
+.tbn{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-style:normal;font-weight:700;line-height:18px;text-align:center}
+.orange{color:var(--orange)}
+.pd{padding:0;overflow:hidden}
+.pdi{display:block;width:100%;text-align:left;padding:14px 16px 10px}
+.pdi:active{background:#2c2c2e}
+.pdh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pdh b{font-size:24px;font-weight:600}.pdh b small{font-size:15px;margin-right:2px}
+.pdm{display:block;font-size:17px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pds{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--sub);margin-top:4px}
+.pdb{display:flex;gap:8px;padding:0 12px 12px}
+.pdb .pb{flex:1;height:40px;padding:0 6px;font-size:15px}
+.pdb .pb:first-child{background:#0a84ff;color:#fff;border:0}
+.pex,.ptr,.pf,.pdup,.pok,.pno{color:#1b1b1b!important}
+.pex{background:#c8d7f0}.ptr{background:#d9c8f5}.pf{background:#ffd29a}.pdup{background:#ffe066}.pok{background:#a7e8b8}.pno{background:#c7c7cc}
+.pb.sm{height:32px;padding:0 10px;font-size:13px;flex:none}
+.pays{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px}
+.banner .lk{margin-left:6px;color:var(--blue);text-decoration:underline}

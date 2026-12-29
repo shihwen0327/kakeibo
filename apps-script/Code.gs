@@ -11,11 +11,17 @@
  *
  * 自動備份（每月 1 日凌晨 3 點，存到 Drive「Wen 記帳／備份」，只留最新 12 份）：
  *  更新這個檔案後，上方選「setupBackup」→ 執行一次（會要求「管理觸發條件」的權限）。重複執行不會建出第二個。
+ *
+ * iPhone 捷徑送付款到「待記」（README「待記：iPhone 捷徑」）：
+ *  上方選「setupShortcut」→ 執行一次，執行紀錄會印出「捷徑密鑰」（跟 App 的密碼分開，只放在捷徑裡）。
+ *  捷徑用「取得 URL 的內容」POST JSON 到同一個網址：{key, action:'addPayment', amount, currency, store, method, source, raw, time}；
+ *  每天提醒用 {key, action:'pendCount'}。
  */
 const SHEETS = {
   rec: {name: '收支紀錄', head: ['UUID', '日期', '收支', '類別', '大類別', '金額', '幣別', '成員', '帳戶', '標籤', '備註', '每日家計簿最後更新']},
   slip: {name: '薪資單', head: ['ID', '種類', '公司', '勤務月', '支払日', '總支給', '社會保險', '所得税', '住民税', '其他扣除', '控除合計', '實領', 'PDF', '明細(JSON)']},
-  meta: {name: '設定', head: ['key', 'value']}
+  meta: {name: '設定', head: ['key', 'value']},
+  pend: {name: '待記', head: ['id', '時間', '金額', '幣別', '店名', '支付方式', '來源', '類型', '狀態', '原始文字']}
 };
 
 function setup() {
@@ -36,6 +42,12 @@ function doPost(e) {
   try {
     const req = JSON.parse(e.postData.contents);
     const P = PropertiesService.getScriptProperties();
+    if (SC_ACTIONS[req.action]) {   // iPhone 捷徑：只能用捷徑密鑰，而且只能做這兩件事
+      if (!P.getProperty('SHORTCUT_KEY') || req.key !== P.getProperty('SHORTCUT_KEY')) return out_({ok: false, error: '捷徑密鑰不對'});
+      const lock = LockService.getScriptLock(); lock.waitLock(30000);
+      try { return out_(Object.assign({ok: true}, SC_ACTIONS[req.action](req))); }
+      finally { lock.releaseLock(); }
+    }
     if (!P.getProperty('TOKEN') || req.token !== P.getProperty('TOKEN')) return out_({ok: false, error: '密碼不對'});
     const lock = LockService.getScriptLock(); lock.waitLock(30000);
     try { return out_(Object.assign({ok: true}, ACTIONS[req.action] ? ACTIONS[req.action](req) : {ok: false, error: '不支援的動作 ' + req.action})); }
@@ -48,8 +60,10 @@ const ACTIONS = {
   load: () => {
     const ss = ss_(); const metaRow = rows_(sheet_(ss, 'meta')).find(r => r[0] === 'meta');
     if (!metaRow) return {meta: null};
-    return {meta: JSON.parse(metaRow[1]), slips: rows_(sheet_(ss, 'slip')).map(slipFromRow_), recs: rows_(sheet_(ss, 'rec')).map(recFromRow_)};
+    return {meta: JSON.parse(metaRow[1]), slips: rows_(sheet_(ss, 'slip')).map(slipFromRow_), recs: rows_(sheet_(ss, 'rec')).map(recFromRow_), pends: rows_(sheet_(ss, 'pend')).map(pendFromRow_)};
   },
+  putPends: req => { upsert_(sheet_(ss_(), 'pend'), req.items.map(pendToRow_)); return {n: req.items.length}; },
+  delPends: req => ({n: remove_(sheet_(ss_(), 'pend'), req.ids)}),
   putRecs: req => { upsert_(sheet_(ss_(), 'rec'), req.recs.map(recToRow_)); return {n: req.recs.length}; },
   delRecs: req => ({n: remove_(sheet_(ss_(), 'rec'), req.ids)}),
   putSlip: req => { upsert_(sheet_(ss_(), 'slip'), [slipToRow_(req.slip)]); return {}; },
@@ -81,7 +95,7 @@ function setupBackup() {
 function backup_() {
   const ss = ss_(); const metaRow = rows_(sheet_(ss, 'meta')).find(r => r[0] === 'meta');
   const o = {app: 'wen-kakeibo', v: 1, at: new Date().toISOString(), meta: metaRow ? JSON.parse(metaRow[1]) : null,
-    slips: rows_(sheet_(ss, 'slip')).map(slipFromRow_), recs: rows_(sheet_(ss, 'rec')).map(recFromRow_).map(packRec_)};
+    slips: rows_(sheet_(ss, 'slip')).map(slipFromRow_), recs: rows_(sheet_(ss, 'rec')).map(recFromRow_).map(packRec_), pends: rows_(sheet_(ss, 'pend')).map(pendFromRow_)};
   const folder = backupFolder_(), name = 'wen-kakeibo-backup-' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd') + '.json';
   const same = folder.getFilesByName(name); while (same.hasNext()) same.next().setTrashed(true);   // 同一天再備份：換成新的
   const f = folder.createFile(Utilities.newBlob(JSON.stringify(o), 'application/json', name));
@@ -96,6 +110,71 @@ function backupFolder_() {
   const it = root.getFoldersByName('備份'); return it.hasNext() ? it.next() : root.createFolder('備份');
 }
 function packRec_(r) { return [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd]; }
+
+/* ---- 待記：iPhone 捷徑送來的付款（只收集，不記帳；記帳仍在每日家計簿） ----
+ * 一筆＝{id, at:'yyyy-MM-dd HH:mm:ss', a:金額（空白＝null，App 顯示「待補」）, cur, shop, pm:支付方式, src:來源, ty:'支出'|'轉帳', st:'待記'|'已記'|'不用記', raw:原始文字}
+ * 「可能重複」不存，App 每次依資料判斷（同支付方式、同金額、3 分鐘內），由你決定，不自動刪 */
+function setupShortcut() {
+  const P = PropertiesService.getScriptProperties();
+  if (!P.getProperty('SHORTCUT_KEY')) P.setProperty('SHORTCUT_KEY', Utilities.getUuid().replace(/-/g, ''));
+  sheet_(ss_(), 'pend');
+  Logger.log('捷徑密鑰（只放在 iPhone 捷徑裡，不要貼到別的地方）：' + P.getProperty('SHORTCUT_KEY'));
+}
+function resetShortcutKey() {   // 捷徑密鑰外流時：換一組新的，舊的立刻失效（App 的密碼不受影響）
+  PropertiesService.getScriptProperties().deleteProperty('SHORTCUT_KEY'); setupShortcut();
+}
+const SC_ACTIONS = {
+  addPayment: req => {
+    const ss = ss_(), metaRow = rows_(sheet_(ss, 'meta')).find(r => r[0] === 'meta'), meta = metaRow ? JSON.parse(metaRow[1]) : {};
+    const p = normPayment_(req, meta.pendRules, new Date());
+    sheet_(ss, 'pend').appendRow(pendToRow_(p));
+    const miss = [p.a == null && '金額', !p.shop && '店名'].filter(Boolean);
+    return {id: p.id, type: p.ty, fill: miss.length > 0,
+      msg: (p.a == null ? '金額待補' : (p.cur === 'JPY' ? '¥' : p.cur + ' ') + Number(p.a).toLocaleString('ja-JP')) + ' ' + (p.shop || '') + (p.ty === '轉帳' ? '（轉帳）' : '') + (miss.length ? '｜' + miss.join('、') + '待補' : '')};
+  },
+  pendCount: () => {
+    const L = rows_(sheet_(ss_(), 'pend')).map(pendFromRow_).filter(p => p.st === '待記');
+    const today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd'), nToday = L.filter(p => p.at.slice(0, 10) === today).length;
+    return {n: L.length, today: nToday, msg: L.length ? `還有 ${L.length} 筆待記（今天 ${nToday} 筆），打開每日家計簿記一下` : ''};
+  }
+};
+// 轉帳規則：一行一條，空白分開的每個詞都要出現（詞裡用 | 分開＝其中一個就好）；比對店名＋原始文字＋支付方式，不分大小寫、全半形
+const PEND_RULES = ['SU-PAY チャージ|儲值|入金', 'PayPay チャージ|儲值|入金', 'エポス|EPOS 引落|引き落とし|口座振替|振替|扣款'];
+const normTxt_ = s => String(s == null ? '' : s).normalize('NFKC').toLowerCase().replace(/[\s\-‐・]/g, '');
+function ruleHit_(rule, text) { const t = normTxt_(text), ws = String(rule || '').trim().split(/\s+/).filter(Boolean); return ws.length > 0 && ws.every(w => w.split('|').some(x => normTxt_(x) && t.includes(normTxt_(x)))); }
+const PAYS_ = [['Epos', /epos|エポス/i], ['Revolut', /revolut/i], ['ゆうちょデビット', /ゆうちょ|郵便貯金|jp ?bank|yucho/i], ['PayPay', /paypay/i], ['SU-PAY', /su-?pay/i], ['現金', /現金|cash/i]];
+function payMethod_(v) { const s = String(v == null ? '' : v).normalize('NFKC').trim(); const hit = PAYS_.find(([, rx]) => rx.test(s)); return hit ? hit[0] : s; }
+// 金額：「¥1,234」「1,234円」「１２３４」都可以；空白時試著從原始文字找；找不到＝null（待補）
+function payAmount_(v, raw) {
+  const num = s => { const m = String(s).normalize('NFKC').replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? Math.abs(+m[0]) : null; };
+  if (v != null && String(v).trim() !== '') { const n = typeof v === 'number' ? Math.abs(v) : num(v); if (n != null && isFinite(n)) return n; }
+  const r = String(raw || '').normalize('NFKC').match(/[¥￥]\s*([\d,]+(\.\d+)?)|([\d,]+(\.\d+)?)\s*円/);
+  return r ? num(r[1] || r[3]) : null;
+}
+function payCur_(cur, amount) {
+  const c = String(cur || '').normalize('NFKC').trim().toUpperCase(), a = String(amount == null ? '' : amount);
+  if (/^[A-Z]{3}$/.test(c)) return c;
+  if (/NT\$/.test(a)) return 'TWD'; if (/US\$|\$/.test(a)) return 'USD'; if (/€/.test(a)) return 'EUR';
+  return 'JPY';
+}
+// 時間：建議捷徑用「yyyy-MM-dd HH:mm:ss」；也接受「2026/12/29 21:05」「2026年12月29日 21:05」、ISO（含時區）；沒有就用收到的時間
+function payTime_(v, now) {
+  const s = String(v == null ? '' : v).normalize('NFKC').trim(), P = n => ('0' + n).slice(-2);
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s) && !isNaN(new Date(s))) return Utilities.formatDate(new Date(s), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss');
+  const m = s.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D+?(?:(午後|PM)\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?/i);
+  if (m) { let h = +m[5]; if (m[4] && h < 12) h += 12; return `${m[1]}-${P(m[2])}-${P(m[3])} ${P(h)}:${m[6]}:${m[7] || '00'}`; }
+  return Utilities.formatDate(now, 'Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss');
+}
+function normPayment_(req, rules, now) {
+  const raw = String(req.raw == null ? '' : req.raw).slice(0, 2000), shop = String(req.store == null ? '' : req.store).trim().slice(0, 200), pm = payMethod_(req.method);
+  const text = [shop, raw, pm].join(' '), R = Array.isArray(rules) && rules.length ? rules : PEND_RULES;
+  const ty = req.type === '轉帳' || req.type === '支出' ? req.type : (R.some(r => ruleHit_(r, text)) ? '轉帳' : '支出');
+  return {id: Utilities.getUuid().toUpperCase(), at: payTime_(req.time, now), a: payAmount_(req.amount, raw), cur: payCur_(req.currency, req.amount), shop, pm,
+    src: String(req.source || '捷徑').slice(0, 40), ty, st: '待記', raw};
+}
+function pendToRow_(p) { return [p.id, txt_(p.at), p.a == null || p.a === '' ? '' : +p.a, p.cur || 'JPY', txt_(p.shop), txt_(p.pm), txt_(p.src), p.ty || '支出', p.st || '待記', txt_(p.raw)]; }
+function pendFromRow_(x) { const a = x[2] === '' || x[2] == null ? null : +x[2];
+  return {id: str_(x[0]), at: str_(x[1]), a: a == null || isNaN(a) ? null : a, cur: str_(x[3]) || 'JPY', shop: str_(x[4]), pm: str_(x[5]), src: str_(x[6]), ty: str_(x[7]) || '支出', st: str_(x[8]) || '待記', raw: str_(x[9])}; }
 
 /* ---- 試算表工具 ---- */
 function ss_() { const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID'); if (!id) throw new Error('還沒執行 setup'); return SpreadsheetApp.openById(id); }
