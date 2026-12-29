@@ -20,7 +20,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 Object.assign(W, {pad, esc, ds, dd, addD, today, wd, md, ymd, reiwa, yen, amt, CURSYM, uid, clone, sleep});
 
-const S = W.S = {meta: null, ps: {}, months: {}, recs: [], offline: ''};
+const S = W.S = {meta: null, ps: {}, months: {}, recs: [], pend: {}, offline: ''};   // pend：待記（iPhone 捷徑送來的付款），id → 一筆
 const newMeta = () => ({v: 4, seedPs: 3, purge20261110: true, imports: [], settings: {monthStart: 1}});
 W.newMeta = newMeta;
 
@@ -36,7 +36,7 @@ function docBackend(kind, db, uidv) {
     else { const all = JSON.parse(localStorage.getItem(LS) || '{}'); all[key] = body; localStorage.setItem(LS, JSON.stringify(all)); }
   };
   const Q = {};
-  const bodyOf = k => k === 'meta' ? S.meta : k === 'ps' ? {slips: S.ps} : (S.months[k.slice(1)] || {r: {}});
+  const bodyOf = k => k === 'meta' ? S.meta : k === 'ps' ? {slips: S.ps} : k === 'pd' ? {items: S.pend} : (S.months[k.slice(1)] || {r: {}});
   const persist = k => { const q = Q[k] || (Q[k] = {running: false, dirty: false}); q.dirty = true; if (!q.running) run(k); };
   async function run(k) { const q = Q[k]; q.running = true; while (q.dirty) { q.dirty = false; try { await write(k, clone(bodyOf(k))); } catch (e) { W.toast?.(e && e.code === 'quota_exceeded' ? '空間已滿，無法儲存' : '儲存失敗，請稍後再試'); break; } } q.running = false; }
   return {kind,
@@ -46,12 +46,13 @@ function docBackend(kind, db, uidv) {
       else all = JSON.parse(localStorage.getItem(LS) || '{}');
       if (!all.meta) return null;
       const recs = []; for (const k in all) if (/^r\d{6}$/.test(k)) for (const id in all[k].r) recs.push(all[k].r[id]);
-      return {meta: all.meta, slips: Object.values((all.ps && all.ps.slips) || {}), recs};
+      return {meta: all.meta, slips: Object.values((all.ps && all.ps.slips) || {}), recs, pends: Object.values((all.pd && all.pd.items) || {})};
     },
     putRecs(recs, oldKeys) { const ks = new Set(oldKeys || []); recs.forEach(r => ks.add('r' + r.d.slice(0, 6))); ks.forEach(persist); },
     delRecs(keys) { new Set(keys).forEach(persist); },
     putSlip() { persist('ps'); }, delSlip() { persist('ps'); }, putMeta() { persist('meta'); },
-    async seedAll(recKeys, prog) { const ks = [...recKeys]; let i = 0; await write('ps', {slips: S.ps}); for (const k of ks) { await write('r' + k, S.months[k]); prog(++i, ks.length); } await write('meta', S.meta); },
+    putPends() { persist('pd'); }, delPends() { persist('pd'); },
+    async seedAll(recKeys, prog) { const ks = [...recKeys]; let i = 0; await write('ps', {slips: S.ps}); await write('pd', {items: S.pend}); for (const k of ks) { await write('r' + k, S.months[k]); prog(++i, ks.length); } await write('meta', S.meta); },
     async flush() { for (let i = 0; i < 600; i++) { if (!Object.values(Q).some(q => q.running || q.dirty)) return; await sleep(100); } },
     busy: () => Object.values(Q).some(q => q.running || q.dirty),
     ready: Promise.resolve(), apply: d => d, pending: () => [], sending: () => false, fails: () => 0, lastErr: () => '', nextAt: () => 0, retry() {}, tick() {}
@@ -97,8 +98,10 @@ function gasBackend(cfg) {
       changed(); }
   }
   // 把還沒送出的動作套到伺服器資料上（順序照送出順序）
-  const apply = d => { d.recs = d.recs || []; d.slips = d.slips || [];
+  const apply = d => { d.recs = d.recs || []; d.slips = d.slips || []; d.pends = d.pends || [];
     for (const it of box) { const P = it.payload;
+      if (it.action === 'putPends') { const m = new Map(d.pends.map((p, i) => [p.id, i])); for (const p of P.items) { const i = m.get(p.id); if (i == null) { m.set(p.id, d.pends.length); d.pends.push(clone(p)); } else d.pends[i] = clone(p); } }
+      else if (it.action === 'delPends') { const x = new Set(P.ids); d.pends = d.pends.filter(p => !x.has(p.id)); }
       if (it.action === 'putRecs') { const m = new Map(d.recs.map((r, i) => [r.id, i])); for (const r of P.recs) { const i = m.get(r.id); if (i == null) { m.set(r.id, d.recs.length); d.recs.push(clone(r)); } else d.recs[i] = clone(r); } }
       else if (it.action === 'delRecs') { const x = new Set(P.ids); d.recs = d.recs.filter(r => !x.has(r.id)); }
       else if (it.action === 'putSlip') { const i = d.slips.findIndex(p => p.id === P.slip.id); if (i < 0) d.slips.push(clone(P.slip)); else d.slips[i] = clone(P.slip); }
@@ -108,12 +111,14 @@ function gasBackend(cfg) {
   const chunks = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
   const ready = W.Snap.get(okey).then(v => { if (Array.isArray(v) && v.length) { const ids = new Set(box.map(x => x.id)); box = v.filter(x => !ids.has(x.id)).concat(box); changed(); } });
   return {kind: 'gas', call, ready, apply,
-    async load() { const j = await call('load'); if (!j.meta) return null; return {meta: j.meta, slips: j.slips, recs: j.recs}; },
+    async load() { const j = await call('load'); if (!j.meta) return null; return {meta: j.meta, slips: j.slips, recs: j.recs, pends: j.pends || []}; },
     putRecs(recs) { for (const c of chunks(recs, 800)) add('putRecs', {recs: c}); },
     delRecs(keys, ids) { for (const c of chunks(ids, 2000)) add('delRecs', {ids: c}); },
     putSlip(p) { add('putSlip', {slip: p}); }, delSlip(id) { add('delSlip', {id}); }, putMeta() { add('putMeta', {meta: S.meta}); },
+    putPends(items) { add('putPends', {items}); }, delPends(ids) { add('delPends', {ids}); },
     async seedAll(recKeys, prog) { const recs = S.recs; const cs = chunks(recs, 800); let i = 0; const n = cs.length + 2;
-      await call('putSlips', {slips: Object.values(S.ps)}); prog(++i, n); for (const c of cs) { await call('putRecs', {recs: c}); prog(++i, n); } await call('putMeta', {meta: S.meta}); prog(++i, n); W.snapSave(); },
+      await call('putSlips', {slips: Object.values(S.ps)}); prog(++i, n); for (const c of cs) { await call('putRecs', {recs: c}); prog(++i, n); }
+      const pd = Object.values(S.pend); if (pd.length) await call('putPends', {items: pd}); await call('putMeta', {meta: S.meta}); prog(++i, n); W.snapSave(); },
     async saveFile(blob, name, folder) { const b64 = await new Promise((ok, ng) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ng; fr.readAsDataURL(blob); });
       return new Promise(ok => { const it = add('saveFile', {name, folder, mime: blob.type || 'application/octet-stream', base64: b64}, {label: name}); waiters.set(it.id, ok); if (!sending && Date.now() < nextAt) pump(true); }); },
     async flush() { await saving; while (sending) await sleep(100); if (box.length && !fails) { await pump(); while (sending) await sleep(100); } },
@@ -169,6 +174,7 @@ function setData(d) {
   S.meta = d.meta; S.meta.settings = {monthStart: 1, ...(S.meta.settings || {})}; S.meta.imports = S.meta.imports || [];
   S.ps = {}; for (const p of d.slips || []) S.ps[p.id] = p;
   S.months = {}; for (const r of d.recs || []) { const k = r.d.slice(0, 6); (S.months[k] || (S.months[k] = {r: {}})).r[r.id] = r; }
+  S.pend = {}; for (const p of d.pends || []) S.pend[p.id] = p;
   rebuild();
 }
 function rebuild() { const out = []; for (const k in S.months) for (const id in S.months[k].r) out.push(S.months[k].r[id]); out.sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (a.upd < b.upd ? 1 : -1)); S.recs = out; }
@@ -198,7 +204,7 @@ const Snap = W.Snap = (() => {
   };
 })();
 let snapT = 0;
-W.snapData = () => ({meta: S.meta, slips: Object.values(S.ps), recs: S.recs});
+W.snapData = () => ({meta: S.meta, slips: Object.values(S.ps), recs: S.recs, pends: Object.values(S.pend)});
 W.snapSave = (now) => { const k = Store.be && Store.be.key; if (!k || !S.meta) return; clearTimeout(snapT);
   const save = () => Snap.put(k, {...W.snapData(), at: Date.now()}); if (now) return save(); snapT = setTimeout(save, 800); };
 
@@ -384,12 +390,12 @@ W.seed = async prog => {
 /* 備份檔：整份資料（設定、匯入紀錄、薪資單、收支）存成一個 JSON；換儲存位置或上線時匯入 */
 const packRec = W.packRec = r => [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd];
 const unpackRec = ([id, d, t, c, p, a, cur, m, ac, tg, memo, upd]) => ({id, d, t, c, p, a, cur, m, ac, tg: tg ? tg.split('|') : [], memo, upd});
-W.exportBackup = () => { const o = {app: 'wen-kakeibo', v: 1, at: new Date().toISOString(), meta: S.meta, slips: Object.values(S.ps), recs: S.recs.map(packRec)};
+W.exportBackup = () => { const o = {app: 'wen-kakeibo', v: 1, at: new Date().toISOString(), meta: S.meta, slips: Object.values(S.ps), recs: S.recs.map(packRec), pends: Object.values(S.pend)};
   W.download(`wen-kakeibo-backup-${today()}.json`, JSON.stringify(o)); };
 W.readBackup = async file => { const o = JSON.parse(await file.text()); if (o.app !== 'wen-kakeibo' || !Array.isArray(o.slips) || !Array.isArray(o.recs)) throw new Error('不是 Wen 記帳的備份檔'); return o; };
 W.importBackup = async (o, prog) => {
   const meta = Object.assign(newMeta(), o.meta || {}); meta.imports = (meta.imports || []).concat([{at: new Date().toISOString(), manual: true, file: '備份檔', note: `匯入備份（${(o.at || '').slice(0, 10)} 匯出）：薪資單等 ${o.slips.length} 筆、收支 ${o.recs.length} 筆`, total: o.recs.length, add: o.recs.length, upd: 0, del: 0}]);
-  setData({meta, slips: o.slips, recs: o.recs.map(unpackRec)});
+  setData({meta, slips: o.slips, recs: o.recs.map(unpackRec), pends: o.pends || []});   // 舊備份沒有 pends：待記是空的
   await Store.be.seedAll(Object.keys(S.months), prog);
 };
 W.hasSeed = async () => { try { const r = await fetch('seed/payslips.json', {method: 'HEAD'}); return r.ok; } catch (e) { return false; } };
@@ -424,6 +430,54 @@ W.purgeOnce = () => {
   S.meta.purge20261110 = true;
   if (ids.length) { rebuild(); Store.be.delRecs([...keys], ids); S.meta.imports.push({at: new Date().toISOString(), manual: true, file: '手動刪除', note: '2026/11/10 以後的紀錄（11 月還沒過完，之後匯入完整 CSV 再補）', total: ids.length, add: 0, upd: 0, del: ids.length}); }
   W.saveMeta(); return ids.length;
+};
+
+/* ================= 待記：iPhone 捷徑送來的付款（只收集、提醒、檢查漏記；記帳仍在每日家計簿） =================
+ * 一筆＝{id, at:'yyyy-MM-dd HH:mm:ss', a:金額或 null（待補）, cur, shop, pm:支付方式, src:來源, ty:'支出'|'轉帳', st:'待記'|'已記'|'不用記', raw}
+ * 欄位跟 Apps Script「待記」分頁一樣（apps-script/Code.gs 的 pendToRow_） */
+W.PAYS = ['Epos', 'Revolut', 'ゆうちょデビット', 'PayPay', 'SU-PAY', '現金'];
+W.PEND_RULES = ['SU-PAY チャージ|儲值|入金', 'PayPay チャージ|儲值|入金', 'エポス|EPOS 引落|引き落とし|口座振替|振替|扣款'];   // 跟 Code.gs 的 PEND_RULES 相同（App 裡改過就存在 meta.pendRules）
+const PAYRX = [['Epos', /epos|エポス/i], ['Revolut', /revolut/i], ['ゆうちょデビット', /ゆうちょ|郵便貯金|jp ?bank|yucho/i], ['PayPay', /paypay/i], ['SU-PAY', /su-?pay/i], ['現金', /現金|cash/i]];
+W.guessPay = s => { const t = String(s || '').normalize('NFKC'); const h = PAYRX.find(([, rx]) => rx.test(t)); return h ? h[0] : null; };
+W.pendDate = p => String(p.at || '').slice(0, 10).replace(/-/g, '');
+const pendSec = p => { const m = String(p.at || '').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):?(\d{2})?/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) / 1000 : NaN; };
+// 待補：沒有金額；或捷徑送來的沒有店名（手動補的本來就只填金額和支付方式，不算）
+W.pendNeedFill = p => p.a == null || (!p.shop && p.src !== '手動');
+// 可能重複：同支付方式、同金額、同幣別、相差 3 分鐘以內（「不用記」的不算）。回傳 Set(id)；只標示，不刪
+W.pendDups = (list, sec = 180) => {
+  const L = list.filter(p => p.st !== '不用記' && p.a != null).map(p => ({p, t: pendSec(p)})).sort((x, y) => x.t - y.t), out = new Set();
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length && L[j].t - L[i].t <= sec; j++) {
+    const a = L[i].p, b = L[j].p; if (a.pm === b.pm && a.cur === b.cur && +a.a === +b.a) { out.add(a.id); out.add(b.id); } }
+  return out;
+};
+W.pendNow = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+W.putPends = L => { for (const p of L) S.pend[p.id] = p; Store.be.putPends(L.map(clone)); };
+W.delPends = ids => { for (const id of ids) delete S.pend[id]; Store.be.delPends(ids); };
+// 家計簿的帳戶 → 支付方式：meta.acctMap[帳戶]＝支付方式／'-'（不比對）；沒設定的用名稱猜，猜不到＝null（列在「還沒設定」）
+W.recPay = (ac, map = (S.meta && S.meta.acctMap) || {}) => ac in map ? map[ac] : W.guessPay(ac);
+/* 每月比對（只讀，不改 CSV 匯入的資料）：k＝'YYYYMM'（月份依 W.monthRange，跟彙總一樣）
+ * 待記：類型「支出」、狀態不是「不用記」、有金額；家計簿：支出、帳戶對得到支付方式
+ * 1. 金額相同＋日期前後 1 天＋支付方式（＋幣別）相同 → 對上（日期最近的優先）
+ * 2. 對上之後，家計簿還有同金額、前後 1 天、同支付方式的另一筆 → 可能重複記
+ * 3. 剩下的：同支付方式、前後 1 天、金額不同，而且雙方都只有這一個候選 → 金額不符
+ * 4. 還剩的待記 → 漏記；還剩的家計簿 → 只有 CSV 有
+ * 月初月底：前後 1 天會看到隔壁月份，但只列出這個月的 */
+W.pendMatch = k => {
+  const [a, b] = monthRange(k), A = addD(a, -1), B = addD(b, 1), inM = d => d >= a && d <= b;
+  const day = d => dd(d).getTime() / 864e5, gap = (x, y) => Math.abs(Math.round(day(x) - day(y)));
+  const P = Object.values(S.pend).filter(p => p.ty === '支出' && p.st !== '不用記' && p.a != null).map(p => ({p, d: W.pendDate(p)})).filter(x => x.d >= A && x.d <= B).sort((x, y) => x.p.at < y.p.at ? -1 : 1);
+  const unmapped = new Set(), R = [];
+  for (const r of S.recs) { if (r.t || r.d < A || r.d > B) continue; const pm = W.recPay(r.ac); if (!pm) { if (inM(r.d)) unmapped.add(r.ac); continue; } if (pm === '-') continue; R.push({r, pm, d: r.d}); }
+  const used = new Set(), done = new Set(), pair = [], dup = [], diff = [];
+  const near = (x, y) => y.pm === x.p.pm && y.r.cur === x.p.cur && gap(x.d, y.d) <= 1;
+  const best = (x, L) => L.sort((u, v) => gap(x.d, u.d) - gap(x.d, v.d) || (u.d < v.d ? -1 : 1))[0];
+  for (const x of P) { const c = R.filter(y => !used.has(y) && near(x, y) && +y.r.a === +x.p.a); if (!c.length) continue; const y = best(x, c); used.add(y); done.add(x); pair.push([x, y]); }
+  for (const [x, y] of pair) for (const z of R) if (!used.has(z) && near(x, z) && +z.r.a === +x.p.a && inM(z.d)) { used.add(z); dup.push({p: x.p, r: y.r, extra: z.r}); }
+  const Pu = () => P.filter(x => !done.has(x)), Ru = () => R.filter(y => !used.has(y));
+  for (const x of Pu()) { const c = Ru().filter(y => near(x, y)); if (c.length !== 1) continue; const y = c[0];
+    if (Pu().filter(z => near(z, y)).length !== 1) continue; used.add(y); done.add(x); if (inM(x.d) || inM(y.d)) diff.push({p: x.p, r: y.r}); }
+  const fill = Object.values(S.pend).filter(p => p.ty === '支出' && p.st !== '不用記' && p.a == null && inM(W.pendDate(p)));
+  return {k, a, b, miss: Pu().filter(x => inM(x.d)).map(x => x.p), diff, dup, csvOnly: Ru().filter(y => inM(y.d)).map(y => y.r), ok: pair.filter(([x]) => inM(x.d)).length, fill, unmapped: [...unmapped].sort()};
 };
 
 }

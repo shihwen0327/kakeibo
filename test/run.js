@@ -141,5 +141,111 @@ const W = ctx.W;
   ok(B.recon.map(o => o.k).join() === '202602,202604', '對帳：2 月（家計簿 200,000 vs 實領 260,000）、4 月（家計簿沒記）', JSON.stringify(B.recon.map(o => [o.k, o.sal, o.slip])));
 }
 
+/* ---- 7. 待記：待補、可能重複、每月比對（資料全部是假的） ---- */
+{
+  console.log('\n7. 待記');
+  const W = ctx.W; W.S.meta = {settings: {monthStart: 1}, imports: [], acctMap: {'錢包': '現金', '台灣帳戶': '-'}};
+  let n = 0; const pd = (at, a, pm, o = {}) => ({id: 'p' + (++n), at, a, cur: 'JPY', shop: '假店', pm, src: '捷徑', ty: '支出', st: '待記', raw: '', ...o});
+  ok(W.pendNeedFill(pd('2026-11-01 10:00:00', null, 'Epos')) && W.pendNeedFill(pd('2026-11-01 10:00:00', 100, 'Epos', {shop: ''})), '待補：沒金額、或捷徑送來沒店名');
+  ok(!W.pendNeedFill(pd('2026-11-01 10:00:00', 100, '現金', {shop: '', src: '手動'})), '手動補的只有金額＋支付方式，不算待補');
+  const D = [pd('2026-11-03 12:00:00', 500, 'PayPay'), pd('2026-11-03 12:02:30', 500, 'PayPay'), pd('2026-11-03 12:04:00', 500, 'Epos'), pd('2026-11-03 12:06:00', 500, 'PayPay'), pd('2026-11-03 12:01:00', 500, 'PayPay', {st: '不用記'})];
+  const dups = W.pendDups(D);
+  ok(dups.has('p4') && dups.has('p5') && !dups.has('p6') && !dups.has('p7') && !dups.has('p8') && dups.size === 2, '可能重複：同支付方式同金額 3 分鐘內（2 分半 ✓、別的支付方式 ✗、隔 6 分鐘 ✗、不用記 ✗）', JSON.stringify([...dups]));
+  ok(D.length === 5, '可能重複只標示，不刪任何一筆');
+
+  n = 100; const P = [
+    pd('2026-11-05 09:00:00', 1200, 'Epos'),            // 對上（家計簿隔天記）
+    pd('2026-11-06 19:00:00', 800, 'PayPay'),           // 漏記
+    pd('2026-11-10 12:00:00', 3000, 'Revolut'),         // 金額不符（家計簿記 3300）
+    pd('2026-11-12 08:00:00', 450, 'ゆうちょデビット'),  // 家計簿記了兩次 → 可能重複記
+    pd('2026-11-15 10:00:00', 5000, 'SU-PAY', {ty: '轉帳'}),  // 轉帳不比
+    pd('2026-11-16 10:00:00', 999, 'Epos', {st: '不用記'}),   // 不用記不比
+    pd('2026-11-20 10:00:00', null, 'Epos'),            // 金額待補：不比，另外提示
+    pd('2026-11-30 23:50:00', 640, '現金'),             // 月底，家計簿記在 12/1 → 對上
+    pd('2026-11-22 10:00:00', 700, 'Epos', {st: '已記'}),     // 已記也要比：家計簿差 2 天 → 漏記
+  ];
+  W.S.pend = Object.fromEntries(P.map(p => [p.id, p]));
+  const r = (id, d, a, ac, t = 0) => ({id, d, t, c: '假類別', p: '', a, cur: 'JPY', m: '', ac, tg: [], memo: '', upd: ''});
+  W.S.months = {}; for (const x of [r('r1', '20261106', 1200, 'エポスカード'), r('r2', '20261110', 3300, 'Revolut'), r('r3', '20261112', 450, 'ゆうちょ'), r('r4', '20261113', 450, 'ゆうちょ'),
+    r('r5', '20261201', 640, '錢包'), r('r6', '20261118', 2000, 'PayPay'), r('r7', '20261119', 9999, '台灣帳戶'), r('r8', '20261119', 300000, '公司', 1), r('r9', '20261121', 50, '神秘帳戶'), r('r10', '20261124', 700, 'エポスカード')]) (W.S.months[x.d.slice(0, 6)] ||= {r: {}}).r[x.id] = x;
+  W.rebuild();
+  const before = JSON.stringify(W.S.recs);
+  const M = W.pendMatch('202611'), ids = L => L.map(x => x.id).join();
+  ok(ids(M.miss) === 'p102,p109', '漏記：PayPay 800、Epos 700（差 2 天不算）', ids(M.miss));
+  ok(M.diff.length === 1 && M.diff[0].p.id === 'p103' && M.diff[0].r.id === 'r2', '金額不符：Revolut 付 3,000、家計簿 3,300', JSON.stringify(M.diff.map(x => [x.p.id, x.r.id])));
+  ok(M.dup.length === 1 && M.dup[0].p.id === 'p104' && [M.dup[0].r.id, M.dup[0].extra.id].sort().join() === 'r3,r4', '可能重複記：ゆうちょ 450 家計簿記了兩次', JSON.stringify(M.dup.map(x => [x.p.id, x.r.id, x.extra.id])));
+  ok(ids(M.csvOnly) === 'r10,r6' || ids(M.csvOnly) === 'r6,r10', '只有 CSV 有：PayPay 2,000、Epos 700（12/1 的現金不列在 11 月；不比對的帳戶、收入不列）', ids(M.csvOnly));
+  ok(M.ok === 3, '對上 3 筆（Epos 隔天記、ゆうちょ 450、月底現金記在 12/1）', M.ok);
+  ok(M.fill.length === 1 && M.fill[0].id === 'p107', '金額待補的另外提示', ids(M.fill));
+  ok(eq(M.unmapped, ['神秘帳戶']), '還沒設定對照的帳戶列出來（猜得到的エポス、ゆうちょ、Revolut、PayPay 不用設）', JSON.stringify(M.unmapped));
+  ok(JSON.stringify(W.S.recs) === before, '比對不修改 CSV 匯入的資料');
+  const M12 = W.pendMatch('202612');
+  ok(!M12.csvOnly.some(x => x.id === 'r5') && M12.ok === 0, '12 月：12/1 的現金已跟 11/30 的付款對上，不算只有 CSV 有', ids(M12.csvOnly));
+}
+
+/* ---- 8. Apps Script：捷徑送付款（用假的 Google 環境跑 apps-script/Code.gs） ---- */
+{
+  console.log('\n8. Apps Script 待記');
+  const props = {SHEET_ID: 'S1', TOKEN: 'app-token', SHORTCUT_KEY: 'sc-key'};
+  const fakeSheet = () => { const g = []; const sh = {
+    getLastRow: () => g.length, getLastColumn: () => Math.max(0, ...g.map(r => r.length)),
+    getRange: (r, c, nr, nc) => ({setValues: v => { for (let i = 0; i < nr; i++) { g[r - 1 + i] = g[r - 1 + i] || []; for (let j = 0; j < nc; j++) g[r - 1 + i][c - 1 + j] = v[i][j]; } return sh.getRange(r, c, nr, nc); },
+      getValues: () => g.slice(r - 1, r - 1 + nr).map(x => Array.from({length: nc}, (_, j) => x[c - 1 + j] ?? '')), clearContent: () => { for (let i = 0; i < nr; i++) if (g[r - 1 + i]) for (let j = 0; j < nc; j++) g[r - 1 + i][c - 1 + j] = ''; }, setFontWeight: () => {}}),
+    setFrozenRows: () => {}, appendRow: row => { g.push(row.slice()); }, _g: g}; return sh; };
+  const sheets = {}; const ss = {getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = fakeSheet()), getSheets: () => Object.values(sheets)};
+  const fmt = (d, tz, f) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(d).map(x => [x.type, x.value]));
+    return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute).replace('ss', p.second); };
+  const G = {console, JSON, Math, Date, Intl, String, Number, Array, Object, isNaN, isFinite,
+    PropertiesService: {getScriptProperties: () => ({getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; }})},
+    SpreadsheetApp: {openById: () => ss}, LockService: {getScriptLock: () => ({waitLock() {}, releaseLock() {}})},
+    ContentService: {MimeType: {JSON: 'json'}, createTextOutput: s => ({setMimeType: () => ({s})})},
+    Utilities: {getUuid: () => require('crypto').randomUUID(), formatDate: fmt}, Logger: {log() {}}};
+  vm.createContext(G); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8'), G, {filename: 'Code.gs'});
+  const post = o => JSON.parse(G.doPost({postData: {contents: JSON.stringify(o)}}).s);
+  const pends = () => post({token: 'app-token', action: 'load'}).pends;
+  // 先有一份 meta（App 第一次連線時會寫）
+  post({token: 'app-token', action: 'putMeta', meta: {v: 4, imports: [], settings: {monthStart: 1}}});
+
+  ok(post({key: 'wrong', action: 'addPayment', amount: 100}).ok === false, '捷徑密鑰錯：拒絕');
+  ok(post({action: 'addPayment', amount: 100}).ok === false, '沒有密鑰：拒絕');
+  ok(post({token: 'app-token', action: 'addPayment', amount: 100}).ok === false, 'App 密碼不能代替捷徑密鑰');
+  ok(post({key: 'sc-key', action: 'load'}).ok === false, '捷徑密鑰不能讀全部資料');
+  ok(!(pends() || []).length, '被拒絕的都沒有存進去');
+
+  const a = post({key: 'sc-key', action: 'addPayment', amount: '¥1,234', store: 'セブン-イレブン', method: 'エポスカード', source: '錢包', time: '2026-12-29 12:34:56'});
+  ok(a.ok && a.type === '支出' && !a.fill, '收下一筆支出', JSON.stringify(a));
+  const b = post({key: 'sc-key', action: 'addPayment', amount: '', store: '', method: 'PayPay', source: '分享文字', raw: 'PayPay 支払い完了 ¥880', time: '2026/12/29 13:05'});
+  const c = post({key: 'sc-key', action: 'addPayment', amount: '', store: '', method: '現金', raw: 'なにもない'});
+  ok(b.ok && c.ok && c.fill, '金額或店名空白也收下，標示待補', JSON.stringify([b, c]));
+  const t1 = post({key: 'sc-key', action: 'addPayment', amount: 3000, store: 'SU-PAY', method: 'SU-PAY', raw: 'SU-PAY チャージ 3,000円'});
+  const t2 = post({key: 'sc-key', action: 'addPayment', amount: 5000, store: 'PayPay', method: 'ゆうちょ', raw: 'PayPayにチャージしました'});
+  const t3 = post({key: 'sc-key', action: 'addPayment', amount: 45000, store: 'ｴﾎﾟｽｶｰﾄﾞ 口座振替', method: 'ゆうちょ'});
+  ok([t1, t2, t3].every(x => x.type === '轉帳'), 'SU-PAY 儲值、ゆうちょ→PayPay、Epos 每月扣款 → 轉帳', JSON.stringify([t1, t2, t3].map(x => x.type)));
+  const L = pends(), by = s => L.find(p => p.shop === s);
+  ok(L.length === 6, '存進「待記」分頁 6 筆', L.length);
+  const p1 = by('セブン-イレブン');
+  ok(p1 && p1.a === 1234 && p1.pm === 'Epos' && p1.at === '2026-12-29 12:34:56' && p1.st === '待記' && p1.cur === 'JPY' && p1.src === '錢包', '金額「¥1,234」→ 1234、卡片名稱 → Epos、時間照送來的', JSON.stringify(p1));
+  const pb = L.find(p => p.raw.startsWith('PayPay 支払'));
+  ok(pb && pb.a === 880 && pb.at === '2026-12-29 13:05:00', '金額空白：從原始文字找到 ¥880；「2026/12/29 13:05」也讀得懂', JSON.stringify(pb));
+  const pc = L.find(p => p.raw === 'なにもない');
+  ok(pc && pc.a === null && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(pc.at), '找不到金額 → 空白（待補）；沒給時間 → 用收到的時間', JSON.stringify(pc));
+  ok(sheets['待記']._g[0].join() === 'id,時間,金額,幣別,店名,支付方式,來源,類型,狀態,原始文字', '「待記」分頁的欄位', sheets['待記']._g[0].join());
+
+  // App 改狀態（已記／不用記／復原）＝putPends；load 拿回來
+  post({token: 'app-token', action: 'putPends', items: [Object.assign({}, p1, {st: '已記'})]});
+  ok(pends().find(p => p.id === p1.id).st === '已記' && pends().length === 6, 'App 標成已記（只改那一筆）');
+  const cnt = post({key: 'sc-key', action: 'pendCount'});
+  ok(cnt.ok && cnt.n === 5 && /還有 5 筆待記/.test(cnt.msg), '21:30 提醒：查還有幾筆待記', JSON.stringify(cnt));
+
+  // 自訂轉帳規則（App 存在 meta.pendRules）
+  post({token: 'app-token', action: 'putMeta', meta: {v: 4, imports: [], settings: {monthStart: 1}, pendRules: ['家賃']}});
+  ok(post({key: 'sc-key', action: 'addPayment', amount: 70000, store: '家賃 振込', method: 'ゆうちょ'}).type === '轉帳' && post({key: 'sc-key', action: 'addPayment', amount: 3000, store: 'SU-PAY', raw: 'SU-PAY チャージ'}).type === '支出', 'App 改過的轉帳規則會用新的');
+
+  // 原本的功能不受影響
+  post({token: 'app-token', action: 'putRecs', recs: [{id: 'R1', d: '20261229', t: 0, c: '餐費', p: '', a: 500, cur: 'JPY', m: '', ac: '錢包', tg: [], memo: '', upd: ''}]});
+  const ld = post({token: 'app-token', action: 'load'});
+  ok(ld.recs.length === 1 && ld.recs[0].a === 500 && ld.pends.length === 8 && Array.isArray(ld.slips), '收支紀錄、薪資單照舊讀寫');
+}
+
 console.log(`\n${pass} 通過，${fail} 失敗`);
 process.exit(fail ? 1 : 0);

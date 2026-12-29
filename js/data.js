@@ -36,7 +36,8 @@ W.renderData = () => {
   app.querySelector('[data-rst]').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
     i.onchange = async () => { const f = i.files[0]; if (!f) return; let o; try { o = await W.readBackup(f); } catch (e) { return W.toast(e.message || '讀不到這個檔案'); }
       W.confirm('從備份檔還原？', `薪資單等 ${o.slips.length} 筆、收支 ${o.recs.length} 筆（${(o.at || '').slice(0, 10)} 匯出）。同一筆會被備份蓋過，目前多出來的資料保留。`, '還原', async () => {
-        const merged = {app: 'wen-kakeibo', at: o.at, meta: Object.assign({}, S.meta, {settings: (o.meta || {}).settings || S.meta.settings}), slips: [...Object.values(S.ps).filter(p => !o.slips.some(x => x.id === p.id)), ...o.slips], recs: [...S.recs.filter(r => !o.recs.some(x => x[0] === r.id)).map(r => [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd]), ...o.recs]};
+        const merged = {app: 'wen-kakeibo', at: o.at, meta: Object.assign({}, S.meta, {settings: (o.meta || {}).settings || S.meta.settings}), slips: [...Object.values(S.ps).filter(p => !o.slips.some(x => x.id === p.id)), ...o.slips], recs: [...S.recs.filter(r => !o.recs.some(x => x[0] === r.id)).map(r => [r.id, r.d, r.t, r.c, r.p, r.a, r.cur, r.m, r.ac, (r.tg || []).join('|'), r.memo, r.upd]), ...o.recs],
+          pends: [...Object.values(S.pend).filter(p => !(o.pends || []).some(x => x.id === p.id)), ...(o.pends || [])]};   // 待記：同一筆用備份的，目前多出來的保留
         W.toast('還原中…'); try { await W.importBackup(merged, () => {}); W.transition(() => { W.resetFx(); W.render(); }, 'fade', {long: true}); W.toast('已還原'); } catch (e) { W.toast('還原失敗：' + (e.message || '')); } }); };
     i.click(); };
   app.querySelector('[data-delr]').onclick = openDelRange;
